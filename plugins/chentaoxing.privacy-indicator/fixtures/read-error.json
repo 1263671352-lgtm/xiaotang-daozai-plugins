@@ -1,0 +1,7 @@
+{
+  "status": "error",
+  "camera": null,
+  "microphone": null,
+  "errors": ["camera_registry_unavailable", "microphone_registry_unavailable"],
+  "updated_at": 1764150000
+}
