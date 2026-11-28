@@ -1,6 +1,7 @@
 {
   "bee.btc": "在状态页查看比特币现货价格及近 24 小时、7 日、30 日走势，支持 USDT 报价和人民币估算，也可在岛上常驻价格曲线。",
   "cayww.liquid-glass": "为岛仔添加可调折射、色散和模糊的液态玻璃材质。需开启 Direct3D 12 兼容渲染并授权屏幕后景采样。启用期间，常规截图和录屏会隐藏岛仔。",
+  "chentaoxing.privacy-indicator": "在岛仔状态页和岛上查看哪些程序正在占用摄像头或麦克风。使用前需按说明自行运行本地桥接，并在插件详情授权读取本机 devices.json。插件包不含桥接 EXE，只读取你授权的本机数据，约每 60 秒刷新。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/24705ce805ca0db112cef3e519c5133f2f5ab20e/plugins/chentaoxing.privacy-indicator/README.md",
   "daozai.days": "把生日、纪念日和重要日期放在岛上，随时看还剩几天。",
   "daozai.gold": "在岛上看人民币或美元现货金价、涨跌和走势。",
   "daozai.live-pay": "按月薪和作息估算今天已赚多少，顺便看还多久下班。",
