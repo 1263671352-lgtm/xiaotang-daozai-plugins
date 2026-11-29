@@ -3,7 +3,7 @@
     "name":  "吃药提醒",
     "titleAccent":  "提醒",
     "author":  "哥哥",
-    "version":  "1.0.0",
+    "version":  "1.0.1",
     "api":  1,
     "runtime":  "js",
     "refreshSeconds":  60,
@@ -57,9 +57,9 @@
                                               {
                                                   "key":  "name",
                                                   "rect":  [
-                                                               127,
-                                                               112,
-                                                               250,
+                                                               76,
+                                                               169,
+                                                               154,
                                                                26
                                                            ],
                                                   "placeholder":  "例如 维生素C"
@@ -67,9 +67,9 @@
                                               {
                                                   "key":  "dose",
                                                   "rect":  [
-                                                               127,
-                                                               150,
-                                                               250,
+                                                               266,
+                                                               169,
+                                                               90,
                                                                26
                                                            ],
                                                   "placeholder":  "例如 1片"
