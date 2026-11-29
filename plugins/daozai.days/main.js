@@ -264,22 +264,32 @@ function expandTemplate(template, replacements) {
     return result;
 }
 
-function toPinned({ pinned }) {
+function toPinned({ pinned }, supportsSideCanvas) {
     if (!pinned) return;
     const today = displayToday(pinned);
     const [, , accent] = COLORS[pinned.color];
+    const value = pinned.error ? "检查日期" : today ? "今天" : pinned.days < 0 ? "已到期"
+        : `${pinned.days}${pinned.since ? "天了" : "天"}`;
     if (pinned.template && !today && !pinned.error) {
         const expanded = expandTemplate(pinned.template, {
             名称: pinned.name, 天数: String(pinned.days), 日期: pinned.dateLabel, 星期: weekday(pinned.displayDate)
         });
         const caption = [...expanded].slice(0, 24).join("");
-        return { canvas: { width: 156, fit_width: true, nodes: [
+        const output = { canvas: { width: 156, fit_width: true, nodes: [
             { icon: pinned.icon, rect: [2, 4, 14, 14], stroke: accent, width: 1.15, cap: "round" },
             text(caption, 21, 15, [...caption].length > 16 ? 9 : 11, { max_width: 135, fill: "$text", weight: 700 })
         ] } };
+        if (supportsSideCanvas) {
+            output.side_canvas = { width: 32, nodes: [
+                text(value, 16, 9, fitSize(value, 32, 10), { align: "center", max_width: 32, fill: "$text", weight: 700 }),
+                { clip: [0, 11, 32, 11], group: [
+                    text(caption, 0, 20, 9, { max_width: 32, fill: accent,
+                        loop: { kind: "flow", period_ms: 4800 } })
+                ] }
+            ] };
+        }
+        return output;
     }
-    const value = pinned.error ? "检查日期" : today ? "今天" : pinned.days < 0 ? "已到期"
-        : `${pinned.days}${pinned.since ? "天了" : "天"}`;
     const size = fitSize(value, 43, 11);
     const iconX = Math.ceil(textUnits(value) * size) + 6;
     const nameX = iconX + 16;
@@ -464,7 +474,7 @@ function refresh(input) {
     const nextReminder = candidates.size ? Math.ceil((lastReminderAt + REMINDER_INTERVAL) / 1000) : midnight;
     return {
         marker: state.marker,
-        pinned: toPinned(state),
+        pinned: toPinned(state, input.supports_pinned_side_canvas === true),
         status: { state: nearest?.current ? "succeeded" : nearest ? "running" : "idle", label: "我的日子" },
         canvas: toCanvas(state),
         storage: { filter, pinnedBase, pinnedKey: pinKey, paper: nearest, paperDay: today,
