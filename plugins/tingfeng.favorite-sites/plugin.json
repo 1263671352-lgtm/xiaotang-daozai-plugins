@@ -1,0 +1,27 @@
+{
+  "id": "tingfeng.favorite-sites",
+  "name": "我的常用网站",
+  "author": "tingfeng",
+  "version": "1.4.4",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": ["status.page", "status.canvas", "storage", "action"],
+  "dataVersion": 1,
+  "permissions": {},
+  "network": {
+    "hosts": ["www.baidu.com", "www.bilibili.com", "github.com", "www.zhihu.com"]
+  },
+  "settings": [],
+  "statusLayout": {
+    "components": [
+      {"type": "alert"},
+      {"type": "canvas"},
+      {"type": "fields"},
+      {"type": "actions"}
+    ],
+    "style": {"accent": "#22A697", "surface": "plain", "density": "compact"}
+  }
+}
