@@ -12,6 +12,7 @@
   "hawkings.footballscoreboard": "在「状态」页查看关注球队的实时比分和下一场比赛。",
   "luongthimydieu.magpie-quota": "在 AI 额度面板和状态详情页查看本机 magpie 中各账号的剩余额度：按平台汇总、圆环占比、近 15 天用量柱状图。只读 magpie 的本机缓存，不读凭据、不触发上游刷新。使用前需在「授权数据源」填写完整地址 http://127.0.0.1:3425/v1/magpie/quotas/cards（旧版 magpie 用 .../v1/magpie/quotas?kept=1）。",
   "mixicecream.prism-wave": "为岛仔添加流动的虹彩玻璃材质。请使用岛仔 0.6.71 或更新版本，打开 Direct3D 12 兼容渲染并授权屏幕后景采样。启用期间，常规截图和录屏会隐藏岛仔。",
+  "resin.leetcode-flashcards": "在岛仔状态页按专题浏览力扣 Hot 100，记录 Markdown 解题思路，添加和导入自选题。支持岛上常驻显示题目或进度，以及番茄专注结束后推题。",
   "shuiruzhu.hotboard": "在状态页浏览百度热搜、哔哩哔哩热门和立创开源硬件项目，点击条目打开对应页面。",
   "sunwenjun131483.stock-tracker": "在状态页查看自选股的现价、涨跌额与幅度，并按成本价和持股数量计算浮动盈亏；岛上常驻条跟随显示第一只股票。",
   "swidan123.word-cards": "在状态页和岛上常驻条背单词，支持闪卡、四选一、拼写、错词复习和自建生词本。",
