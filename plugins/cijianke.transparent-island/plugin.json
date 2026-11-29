@@ -2,7 +2,7 @@
   "id": "cijianke.transparent-island",
   "name": "透明标",
   "author": "此间客",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "runtime": "material",
   "entry": "material.wgsl",
@@ -22,7 +22,7 @@
       "damping": 0.5
     },
     "shadow": 0.0,
-    "foreground": "glass"
+    "foreground": "skin"
   },
   "settings": []
 }
