@@ -12,6 +12,7 @@
   "daozai.world-clock": "同时看最多十个城市的当地时间和时差。",
   "hawkings.footballscoreboard": "在「状态」页查看关注球队的实时比分和下一场比赛。",
   "holo.mail-enhanced": "在岛仔原生邮箱页按账号查看邮件和未读数，支持设置邮箱别名与收件起始日期。适用于岛仔 0.6.71 或更新版本。",
+  "ljl.search-hub": "在岛上输入关键词，再选择必应、谷歌、百度或哔哩哔哩打开搜索结果。需岛仔 0.6.72 或更新版本。",
   "luongthimydieu.magpie-quota": "在 AI 额度面板和状态详情页查看本机 magpie 中各账号的剩余额度：按平台汇总、圆环占比、近 15 天用量柱状图。只读 magpie 的本机缓存，不读凭据、不触发上游刷新。使用前需在「授权数据源」填写完整地址 http://127.0.0.1:3425/v1/magpie/quotas/cards（旧版 magpie 用 .../v1/magpie/quotas?kept=1）。",
   "mixicecream.prism-wave": "为岛仔添加流动的虹彩玻璃材质。请使用岛仔 0.6.71 或更新版本，打开 Direct3D 12 兼容渲染并授权屏幕后景采样。启用期间，常规截图和录屏会隐藏岛仔。",
   "ou0826.bambu-print": "在岛仔状态页查看拓竹打印机的进度、层数、剩余时间、温度和告警。需先运行拓竹打印监控 1.0.1 或更新版本，并授权本机状态桥。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/a21e4bff6ef9fcd6bd672fd07caa05562756a202/plugins/ou0826.bambu-print/README.md",
