@@ -154,7 +154,11 @@ function titleFor(question) {
 }
 
 function wrap(text, maxWidth, size) {
-    const widthOf = char => char.codePointAt(0) < 128 ? size * 0.62 : size;
+    // 画布按像素对每个字的宽度取整，换行时为全角字和较宽的拉丁字留出余量。
+    const widthOf = char => {
+        if (char.codePointAt(0) >= 128) return size * 1.08;
+        return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
+    };
     return text.split("\n").flatMap(line => {
         const lines = [];
         let current = "";
@@ -510,7 +514,7 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
     const reqText = question.description ?? question.prompt ?? "";
     if (reqText) {
         content.push(label("要求：", CONTENT_X, y, {size: 10, weight: 700, fill: COLOR.text}));
-        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
+        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31 - 4, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
     }
     for (const [key, value] of [
         ["输入", question.input], ["输出", question.output],
