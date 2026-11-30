@@ -25,7 +25,8 @@ const PINNED_WIDTH = 156;
 const NOTE_FIELD_MAX = 200;
 const RECORDS_PER_PAGE = 20;
 
-const ROUND_NAMES = ["一", "二", "三", "四", "五"];
+const ROUND_NAMES = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+const ROUND_OPTIONS = ROUND_NAMES.map((_, index) => index + 1);
 const START_TIMES = ["09:30", "10:00", "10:30", "11:00", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "19:00", "19:30", "20:00"];
 const DURATIONS = [30, 45, 60, 90];
 
@@ -142,7 +143,7 @@ function interviewSchedule(record, state) {
 }
 
 function rounds(value, fallback = 2) {
-    return Math.max(1, Math.min(5, Math.trunc(Number(value)) || fallback));
+    return Math.max(1, Math.min(ROUND_NAMES.length, Math.trunc(Number(value)) || fallback));
 }
 
 function parseSettingsList(raw, withRounds) {
@@ -229,6 +230,7 @@ function init(input) {
         confirmDelete: saved.ui?.confirmDelete ?? null,
         cfgTab: saved.ui?.cfgTab === "roles" ? "roles" : "companies",
         cfgRounds: rounds(saved.ui?.cfgRounds),
+        cfgMsg: saved.ui?.cfgMsg ?? null,
         configReturnToAdd: saved.ui?.configReturnToAdd === true,
         configText: saved.ui?.configText ?? "",
         draft: saved.ui?.draft ?? {}
@@ -361,7 +363,7 @@ function drawTopBar(nodes, state) {
     });
 
     nodes.push(
-        ...button("词库", 262, 0, 48, "open-config", "neutral", { height: 23, r: 6, size: 9.5 }),
+        ...button("常用选项", 248, 0, 62, "open-config", "neutral", { height: 23, r: 6, size: 9.5 }),
         ...button("记一场", 315, 0, 64, "open-add", "primary", { height: 23, r: 6, size: 9.5 })
     );
 }
@@ -595,7 +597,7 @@ function drawAddMode(nodes, state) {
                 ...(contentH > areaH ? { scroll: { axis: "y", content: contentH } } : {}),
                 group: gridNodes
             },
-            ...button("词库管理", 16, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }),
+            ...button("常用选项", 16, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }),
             ...button("下一步", 279, FOOTER_Y, 92, "add-step-2", "primary", { size: 10 })
         );
         return { state: "idle", label: "选择公司" };
@@ -620,13 +622,14 @@ function drawAddMode(nodes, state) {
             ...(roleH > areaH ? { scroll: { axis: "y", content: roleH } } : {}),
             group: roleNodes
         });
-        nodes.push(label("该公司技术面轮数：", 16, ry + 14, { size: 10, weight: 600 }));
-        [1, 2, 3, 4, 5].forEach((n, i) => {
+        nodes.push(label("技术面轮数", 16, ry + 14, { size: 9.5, weight: 600 }));
+        ROUND_OPTIONS.forEach((n, i) => {
             const picked = (draft.rounds || 2) === n;
-            nodes.push(...button(`${n}轮`, 132 + i * 48, ry, 42, `pick-rd-${n}`, picked ? "primary" : "neutral", { height: 22, size: 9.5 }));
+            nodes.push(...button(String(n), 82 + i * 29, ry, 27, `pick-rd-${n}`, picked ? "primary" : "neutral", { height: 22, size: 9.5 }));
         });
         nodes.push(
             ...button("上一步", 16, FOOTER_Y, 76, "add-step-1", "neutral", { size: 10 }),
+            ...button("常用选项", 101, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }),
             ...button("下一步", 279, FOOTER_Y, 92, "add-step-3", "primary", { size: 10 })
         );
         return { state: "idle", label: "选择岗位" };
@@ -756,28 +759,28 @@ function drawEditTimeMode(nodes, state, current) {
 function drawConfigMode(nodes, state) {
     const isCompanies = state.ui.cfgTab === "companies";
     nodes.push(
-        label("词库管理（支持表单增删与重置）", 22, 16, { size: 12, weight: 700 }),
+        label("常用选项", 22, 16, { size: 12, weight: 700 }),
         ...button("返回", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 9.5 }),
         panel([8, PANEL_TOP, WIDTH - 16, PANEL_H], COLOR.panel, { r: 10 }),
-        ...button(`公司词库 (${state.companies.length})`, 16, PANEL_TOP + 8, 96, "cfg-tab-companies", isCompanies ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
-        ...button(`岗位词库 (${state.roles.length})`, 118, PANEL_TOP + 8, 96, "cfg-tab-roles", !isCompanies ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
+        ...button(`常用公司 (${state.companies.length})`, 16, PANEL_TOP + 8, 96, "cfg-tab-companies", isCompanies ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
+        ...button(`常用岗位 (${state.roles.length})`, 118, PANEL_TOP + 8, 96, "cfg-tab-roles", !isCompanies ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
         ...button("恢复默认", 295, PANEL_TOP + 8, 76, "cfg-reset", "neutral", { height: 21, r: 6, size: 9 })
     );
 
     // Input box matching f1 rect [16, 70, 355, 30]
     nodes.push(
-        label(isCompanies ? "输入公司名称，选择默认技术轮数后添加：" : "输入岗位名称后点击添加：", 16, PANEL_TOP + 38, { size: 9.5, fill: COLOR.muted }),
+        label(isCompanies ? "公司名称" : "岗位名称", 16, PANEL_TOP + 38, { size: 9.5, fill: COLOR.muted }),
         panel([16, 70, 355, 30], COLOR.inverse, { r: 7, stroke: COLOR.line })
     );
 
     if (isCompanies) {
-        nodes.push(label("默认轮数：", 16, 120, { size: 9.5, weight: 600 }));
-        [1, 2, 3, 4, 5].forEach((n, i) => {
-            nodes.push(...button(`${n}轮`, 78 + i * 40, 106, 36, `cfg-rd-${n}`, state.ui.cfgRounds === n ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
+        nodes.push(label("默认轮数", 16, 120, { size: 9.5, weight: 600 }));
+        ROUND_OPTIONS.forEach((n, i) => {
+            nodes.push(...button(String(n), 66 + i * 22, 106, 20, `cfg-rd-${n}`, state.ui.cfgRounds === n ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
         });
-        nodes.push(...button("添加公司", 289, 106, 82, "cfg-add-co", "primary", { height: 20, r: 5, size: 9.5 }));
+        nodes.push(...button("添加公司", 289, 106, 82, "next-step", "primary", { height: 20, r: 5, size: 9.5 }));
     } else {
-        nodes.push(...button("添加岗位", 289, 106, 82, "cfg-add-ro", "primary", { height: 20, r: 5, size: 9.5 }));
+        nodes.push(...button("添加岗位", 289, 106, 82, "next-step", "primary", { height: 20, r: 5, size: 9.5 }));
     }
 
     // Scrollable existing items grid with click-to-remove
@@ -800,13 +803,16 @@ function drawConfigMode(nodes, state) {
             ...(contentH > listH ? { scroll: { axis: "y", content: contentH } } : {}),
             group: itemNodes
         },
-        label("点击上方任意词条可移除（不想要可点右上角恢复默认）", 16, FOOTER_Y + 15, { size: 9, fill: COLOR.muted })
+        label(state.ui.cfgMsg?.text ?? "点击带 × 的选项可移除", 16, FOOTER_Y + 15, {
+            size: 9, fill: state.ui.cfgMsg?.ok === false ? COLOR.fail : COLOR.muted, max_width: 355
+        })
     );
 
     return {
         state: "idle",
-        label: "词库管理",
+        label: "常用选项",
         fields: [{ key: "f1", label: isCompanies ? "公司名称" : "岗位名称", max: 24, multiline: false, value: state.ui.configText }],
+        // 锚点只有在页面登记了同名动作时才会挂载原生输入框。
         actions: [{ id: "next-step", label: isCompanies ? "添加公司" : "添加岗位" }]
     };
 }
@@ -913,7 +919,10 @@ function action(input) {
         };
     } else if (id === "open-config") {
         state.ui.configReturnToAdd = state.ui.mode === "add";
+        if (state.ui.configReturnToAdd) state.ui.cfgTab = state.ui.draft.step === 2 ? "roles" : "companies";
         state.ui.configText = "";
+        state.ui.cfgRounds = 2;
+        state.ui.cfgMsg = null;
         state.ui.mode = "config";
     } else if (id === "cancel") {
         state.ui.mode = state.ui.mode === "config" && state.ui.configReturnToAdd ? "add" : "browse";
@@ -972,14 +981,14 @@ function action(input) {
         const c = state.companies[Number(id.slice(8))];
         if (c) {
             state.ui.draft.company = c.name;
-            // 公司词库提供默认轮数。下一步允许为这条面试记录单独调整。
+            // 选中常用公司时带入默认轮数，下一步还可以单独调整。
             state.ui.draft.rounds = c.rounds;
         }
     } else if (id.startsWith("pick-ro-")) {
         const r = state.roles[Number(id.slice(8))];
         if (r) state.ui.draft.role = r;
     } else if (id.startsWith("pick-rd-")) {
-        state.ui.draft.rounds = Math.max(1, Math.min(5, Number(id.slice(8)) || 2));
+        state.ui.draft.rounds = rounds(id.slice(8));
     } else if (id === "add-step-1") {
         state.ui.draft.step = 1;
     } else if (id === "add-step-2") {
@@ -1019,30 +1028,38 @@ function action(input) {
     } else if (id === "cfg-tab-companies") {
         state.ui.cfgTab = "companies";
         state.ui.configText = "";
+        state.ui.cfgMsg = null;
     } else if (id === "cfg-tab-roles") {
         state.ui.cfgTab = "roles";
         state.ui.configText = "";
+        state.ui.cfgMsg = null;
     } else if (id.startsWith("cfg-rd-")) {
-        state.ui.cfgRounds = Math.max(1, Math.min(5, Number(id.slice(7)) || 2));
+        state.ui.cfgRounds = rounds(id.slice(7));
     } else if (id === "cfg-add-co" && state.ui.mode === "config") {
         const raw = state.ui.configText.trim();
-        if (raw) {
-            state.removedCompanies = state.removedCompanies.filter(x => x !== raw);
-            state.customCompanies = state.customCompanies.filter(c => c.name !== raw);
-            state.customCompanies.push({ name: raw, rounds: state.ui.cfgRounds });
+        if (!raw || state.companies.some(company => company.name === raw)) {
+            state.ui.cfgMsg = { ok: false, text: raw ? `「${raw}」已存在` : "请输入公司名称" };
+            return render(state);
         }
+        state.removedCompanies = state.removedCompanies.filter(x => x !== raw);
+        state.customCompanies = state.customCompanies.filter(c => c.name !== raw);
+        state.customCompanies.push({ name: raw, rounds: state.ui.cfgRounds });
         state.ui.configText = "";
+        state.ui.cfgMsg = { ok: true, text: `已添加公司「${raw}」` };
         return render(init({
             ...input,
             storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
         }));
     } else if (id === "cfg-add-ro" && state.ui.mode === "config") {
         const raw = state.ui.configText.trim();
-        if (raw) {
-            state.removedRoles = state.removedRoles.filter(x => x !== raw);
-            if (!state.customRoles.includes(raw)) state.customRoles.push(raw);
+        if (!raw || state.roles.includes(raw)) {
+            state.ui.cfgMsg = { ok: false, text: raw ? `「${raw}」已存在` : "请输入岗位名称" };
+            return render(state);
         }
+        state.removedRoles = state.removedRoles.filter(x => x !== raw);
+        if (!state.customRoles.includes(raw)) state.customRoles.push(raw);
         state.ui.configText = "";
+        state.ui.cfgMsg = { ok: true, text: `已添加岗位「${raw}」` };
         return render(init({
             ...input,
             storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
@@ -1072,6 +1089,7 @@ function action(input) {
         state.customRoles = [];
         state.removedCompanies = [];
         state.removedRoles = [];
+        state.ui.cfgMsg = { ok: true, text: "已恢复默认选项" };
         return render(init({
             ...input,
             storage: { ...state.saved, customCompanies: [], removedCompanies: [], customRoles: [], removedRoles: [], records: state.records, ui: state.ui }
@@ -1095,7 +1113,7 @@ function action(input) {
         current.updatedAt = state.now;
         state.ui.tab = "active";
     } else if (id === "rounds-inc" && current?.group === "active") {
-        current.totalTechRounds = Math.min(5, rounds(current.totalTechRounds) + 1);
+        current.totalTechRounds = rounds(rounds(current.totalTechRounds) + 1);
     } else if (id === "rounds-dec" && current?.group === "active") {
         current.totalTechRounds = Math.max(1, current.techPassed || 0, rounds(current.totalTechRounds) - 1);
     } else if (id === "advance" && current) {
