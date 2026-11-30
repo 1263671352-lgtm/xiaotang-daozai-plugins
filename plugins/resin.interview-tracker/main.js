@@ -24,6 +24,7 @@ const DAY_MS = 86400000;
 const PINNED_WIDTH = 156;
 const NOTE_FIELD_MAX = 200;
 const RECORDS_PER_PAGE = 20;
+const OPTIONS_PER_PAGE = 36;
 
 const ROUND_NAMES = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
 const ROUND_OPTIONS = ROUND_NAMES.map((_, index) => index + 1);
@@ -75,6 +76,48 @@ function button(text, x, y, width, hit, kind = "neutral", options = {}) {
             max_width: width - 6
         })
     ];
+}
+
+function hoverDelete(row, action) {
+    const [x, y, w, h] = row;
+    const center = x + w - 13;
+    return {
+        // 全行作为悬停范围。宿主跳过完全不透明度为零的交互节点。
+        opacity: 0.001,
+        hover: { opacity: 1 },
+        group: [
+            panel(row, COLOR.hover, { r: 5 }),
+            panel([center - 11, y + 2, 22, h - 4], COLOR.failBg, { r: 4, hit: { action } }),
+            label("×", center, y + h / 2 + 4, { align: "center", size: 12, weight: 700, fill: COLOR.fail })
+        ]
+    };
+}
+
+function drawOptionGrid(nodes, state, items, layout, drawItem) {
+    const { id, top, height, spacing, pagerX, pagerY = FOOTER_Y } = layout;
+    const pages = Math.max(1, Math.ceil(items.length / OPTIONS_PER_PAGE));
+    const page = Math.min(state.ui.optionPage, pages - 1);
+    state.ui.optionPage = page;
+    const start = page * OPTIONS_PER_PAGE;
+    const visible = items.slice(start, start + OPTIONS_PER_PAGE);
+    const content = Math.ceil(visible.length / 3) * spacing;
+    // 离屏按钮也计入宿主每个画布最多 64 个点击区域的上限。
+    nodes.push({
+        id: `${id}-${page}`,
+        clip: [12, top, WIDTH - 24, height],
+        ...(content > height ? { scroll: { axis: "y", content } } : {}),
+        group: visible.flatMap((item, i) => {
+            const x = 16 + (i % 3) * 118;
+            const y = top + Math.floor(i / 3) * spacing;
+            return drawItem(item, start + i, x, y, 112);
+        })
+    });
+    if (pages > 1) {
+        const control = { height: 20, r: 5, size: 9 };
+        if (page > 0) nodes.push(...button("‹", pagerX, pagerY, 20, "previous-option-page", "neutral", control));
+        nodes.push(label(`${page + 1}/${pages}`, pagerX + 39, pagerY + 13.5, { align: "center", size: 9, fill: COLOR.muted }));
+        if (page + 1 < pages) nodes.push(...button("›", pagerX + 58, pagerY, 20, "next-option-page", "neutral", control));
+    }
 }
 
 function trimStr(value, max = 300) {
@@ -227,7 +270,10 @@ function init(input) {
         tab: saved.ui?.tab === "ended" ? "ended" : "active",
         mode: saved.ui?.mode ?? "browse",
         selectedId: saved.ui?.selectedId ?? null,
-        confirmDelete: saved.ui?.confirmDelete ?? null,
+        confirmDelete: typeof saved.ui?.confirmDelete === "string"
+            ? { kind: "record", key: saved.ui.confirmDelete }
+            : saved.ui?.confirmDelete ?? null,
+        optionPage: Number.isInteger(saved.ui?.optionPage) ? Math.max(0, saved.ui.optionPage) : 0,
         cfgTab: saved.ui?.cfgTab === "roles" ? "roles" : "companies",
         cfgRounds: rounds(saved.ui?.cfgRounds),
         cfgMsg: saved.ui?.cfgMsg ?? null,
@@ -244,7 +290,6 @@ function init(input) {
         now,
         offsetMs,
         localNow: now + offsetMs,
-        saved,
         companies,
         roles,
         customCompanies,
@@ -393,21 +438,20 @@ function drawSidebar(nodes, state, list, current) {
         const barCol = failed ? COLOR.fail : COLOR.accent;
         const staleDays = Math.floor((state.now - (rec.updatedAt || state.now)) / DAY_MS);
         const isStale = rec.group === "active" && staleDays >= state.staleDays;
+        const row = [LEFT_X, y, LEFT_INNER_W, 27];
 
         rows.push(
-            panel([LEFT_X, y, LEFT_INNER_W, 27], active ? COLOR.hover : "#00000000", {
-                r: 6,
-                hit: { action: "select-" + rec.id },
-                hover: { fill: COLOR.hover }
-            }),
+            panel(row, active ? COLOR.hover : "#00000000", { r: 6 }),
+            panel([LEFT_X, y, LEFT_INNER_W - 24, 27], "#00000000", { hit: { action: "select-" + rec.id } }),
+            hoverDelete(row, "del-" + rec.id),
             { rect: [LEFT_X + 4, y + 6, 3, 15], r: 1.5, fill: barCol },
             label(`${start + idx + 1}. ${trimStr(rec.company, 24)}`, LEFT_X + 11, y + 12.5, {
                 size: 10.5, weight: active ? 700 : 500,
                 fill: active ? (failed ? COLOR.fail : COLOR.accent) : COLOR.text,
-                max_width: LEFT_INNER_W - 16
+                max_width: LEFT_INNER_W - 37
             }),
             label(`${trimStr(rec.role, 20)} · ${rec.status}${isStale ? " · 久未动" : ""}`, LEFT_X + 11, y + 23, {
-                size: 8.5, fill: isStale ? COLOR.accent : COLOR.muted, max_width: LEFT_INNER_W - 14
+                size: 8.5, fill: isStale ? COLOR.accent : COLOR.muted, max_width: LEFT_INNER_W - 37
             })
         );
     });
@@ -534,18 +578,11 @@ function drawDetail(nodes, state, current) {
         }
     );
 
-    if (isFailed) {
-        if (state.ui.confirmDelete === current.id) {
-            nodes.push(
-                ...button("确认删除", CONTENT_X, FOOTER_Y, 112, "confirm-delete", "danger", { size: 10 }),
-                ...button("取消", CONTENT_X + 118, FOOTER_Y, CONTENT_W - 118, "cancel-delete", "neutral", { size: 10 })
-            );
-        } else {
-            nodes.push(
-                ...button("恢复到推进中", CONTENT_X, FOOTER_Y, 145, "restore", "primary", { size: 10 }),
-                ...button("删除", CONTENT_X + 151, FOOTER_Y, CONTENT_W - 151, "ask-delete", "danger", { size: 10 })
-            );
-        }
+    if (current.group === "ended") {
+        nodes.push(
+            ...button("恢复到推进中", CONTENT_X, FOOTER_Y, 145, "restore", "primary", { size: 10 }),
+            ...button("删除", CONTENT_X + 151, FOOTER_Y, CONTENT_W - 151, "ask-delete", "danger", { size: 10 })
+        );
     } else {
         const nextLabel = current.status === "Offer"
             ? "已拿 Offer"
@@ -579,49 +616,26 @@ function drawAddMode(nodes, state) {
     );
 
     if (step === 1) {
-        const cols = 3;
-        const bw = 112;
         const areaTop = PANEL_TOP + 10;
-        const areaH = FOOTER_Y - 8 - areaTop;
-        const gridNodes = [];
-        state.companies.forEach((c, i) => {
-            const x = 16 + (i % cols) * (bw + 6);
-            const y = areaTop + Math.floor(i / cols) * 28;
-            const picked = draft.company === c.name;
-            gridNodes.push(...button(`${trimStr(c.name, 24)} (${c.rounds}轮)`, x, y, bw, `pick-co-${i}`, picked ? "primary" : "neutral", { height: 23, size: 9 }));
-        });
-        const contentH = Math.ceil(state.companies.length / cols) * 28;
-        nodes.push(
-            {
-                clip: [12, areaTop, WIDTH - 24, areaH],
-                ...(contentH > areaH ? { scroll: { axis: "y", content: contentH } } : {}),
-                group: gridNodes
-            },
-            ...button("常用选项", 16, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }),
-            ...button("下一步", 279, FOOTER_Y, 92, "add-step-2", "primary", { size: 10 })
-        );
+        drawOptionGrid(nodes, state, state.companies, {
+            id: "pick-companies", top: areaTop, height: FOOTER_Y - 8 - areaTop, spacing: 28, pagerX: 192
+        }, (c, i, x, y, w) => button(`${trimStr(c.name, 24)} (${c.rounds}轮)`, x, y, w,
+            `pick-co-${i}`, draft.company === c.name ? "primary" : "neutral", { height: 23, size: 9 }));
+        nodes.push(...button("常用选项", 16, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }));
+        if (state.companies.length) {
+            nodes.push(...button("下一步", 279, FOOTER_Y, 92, "add-step-2", "primary", { size: 10 }));
+        } else {
+            nodes.push(label("请先添加一个常用公司", 16, areaTop + 18, { size: 10, fill: COLOR.muted }));
+        }
         return { state: "idle", label: "选择公司" };
     }
 
     if (step === 2) {
-        const cols = 3;
-        const bw = 112;
-        const areaTop = PANEL_TOP + 10;
-        const areaH = 98;
-        const roleNodes = [];
-        state.roles.forEach((r, i) => {
-            const x = 16 + (i % cols) * (bw + 6);
-            const y = areaTop + Math.floor(i / cols) * 26;
-            const picked = draft.role === r;
-            roleNodes.push(...button(trimStr(r, 24), x, y, bw, `pick-ro-${i}`, picked ? "primary" : "neutral", { height: 21, size: 9 }));
-        });
-        const roleH = Math.ceil(state.roles.length / cols) * 26;
+        drawOptionGrid(nodes, state, state.roles, {
+            id: "pick-roles", top: PANEL_TOP + 10, height: 98, spacing: 26, pagerX: 192
+        }, (r, i, x, y, w) => button(trimStr(r, 24), x, y, w,
+            `pick-ro-${i}`, draft.role === r ? "primary" : "neutral", { height: 21, size: 9 }));
         const ry = PANEL_TOP + 116;
-        nodes.push({
-            clip: [12, areaTop, WIDTH - 24, areaH],
-            ...(roleH > areaH ? { scroll: { axis: "y", content: roleH } } : {}),
-            group: roleNodes
-        });
         nodes.push(label("技术面轮数", 16, ry + 14, { size: 9.5, weight: 600 }));
         ROUND_OPTIONS.forEach((n, i) => {
             const picked = (draft.rounds || 2) === n;
@@ -629,9 +643,13 @@ function drawAddMode(nodes, state) {
         });
         nodes.push(
             ...button("上一步", 16, FOOTER_Y, 76, "add-step-1", "neutral", { size: 10 }),
-            ...button("常用选项", 101, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }),
-            ...button("下一步", 279, FOOTER_Y, 92, "add-step-3", "primary", { size: 10 })
+            ...button("常用选项", 101, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 })
         );
+        if (state.roles.length) {
+            nodes.push(...button("下一步", 279, FOOTER_Y, 92, "add-step-3", "primary", { size: 10 }));
+        } else {
+            nodes.push(label("请先添加一个常用岗位", 16, PANEL_TOP + 28, { size: 10, fill: COLOR.muted }));
+        }
         return { state: "idle", label: "选择岗位" };
     }
 
@@ -783,28 +801,21 @@ function drawConfigMode(nodes, state) {
         nodes.push(...button("添加岗位", 289, 106, 82, "next-step", "primary", { height: 20, r: 5, size: 9.5 }));
     }
 
-    // Scrollable existing items grid with click-to-remove
-    const listTop = 134;
-    const listH = FOOTER_Y - 6 - listTop;
     const items = isCompanies ? state.companies : state.roles;
-    const cols = 3;
-    const bw = 112;
-    const itemNodes = [];
-    items.forEach((item, i) => {
-        const x = 16 + (i % cols) * (bw + 6);
-        const y = listTop + Math.floor(i / cols) * 24;
-        const text = isCompanies ? `${trimStr(item.name, 24)}(${item.rounds}轮) ×` : `${trimStr(item, 24)} ×`;
-        itemNodes.push(...button(text, x, y, bw, isCompanies ? `cfg-del-co-${i}` : `cfg-del-ro-${i}`, "neutral", { height: 20, r: 5, size: 8.5 }));
+    drawOptionGrid(nodes, state, items, {
+        id: `options-${state.ui.cfgTab}`, top: 134, height: FOOTER_Y - 140, spacing: 24, pagerX: 293
+    }, (item, i, x, y, w) => {
+        const text = isCompanies ? `${trimStr(item.name, 24)} (${item.rounds}轮)` : trimStr(item, 24);
+        const row = [x, y, w, 20];
+        return [
+            panel(row, COLOR.button, { r: 5 }),
+            hoverDelete(row, isCompanies ? `cfg-del-co-${i}` : `cfg-del-ro-${i}`),
+            label(text, x + 7, y + 13.5, { size: 9, weight: 550, max_width: w - 34 })
+        ];
     });
-    const contentH = Math.ceil(items.length / cols) * 24;
     nodes.push(
-        {
-            clip: [12, listTop, WIDTH - 24, listH],
-            ...(contentH > listH ? { scroll: { axis: "y", content: contentH } } : {}),
-            group: itemNodes
-        },
-        label(state.ui.cfgMsg?.text ?? "点击带 × 的选项可移除", 16, FOOTER_Y + 15, {
-            size: 9, fill: state.ui.cfgMsg?.ok === false ? COLOR.fail : COLOR.muted, max_width: 355
+        label(state.ui.cfgMsg?.text ?? "鼠标移到选项上，点 × 移除", 16, FOOTER_Y + 15, {
+            size: 9, fill: state.ui.cfgMsg?.ok === false ? COLOR.fail : COLOR.muted, max_width: 267
         })
     );
 
@@ -833,14 +844,62 @@ function drawEditNoteMode(nodes, current) {
     };
 }
 
+function deleteTarget(state, list) {
+    const request = state.ui.confirmDelete;
+    if (!request) return null;
+    const { kind, key } = request;
+    if (kind === "record" && state.ui.mode === "browse") {
+        const record = list.find(row => row.id === key);
+        if (record) {
+            return { kind, key, name: `${record.company} · ${record.role}`, title: "删除面试记录？", hint: "删除后无法恢复。" };
+        }
+    }
+    if (state.ui.mode === "config") {
+        const company = kind === "company" && state.ui.cfgTab === "companies" && state.companies.some(row => row.name === key);
+        const role = kind === "role" && state.ui.cfgTab === "roles" && state.roles.includes(key);
+        if (company || role) {
+            return { kind, key, name: key, title: company ? "移除常用公司？" : "移除常用岗位？", hint: "已有面试记录会保留。" };
+        }
+    }
+    return null;
+}
+
+function drawDeleteDialog(nodes, target) {
+    nodes.push(
+        panel([47, 63, 293, 150], COLOR.panel, { r: 12 }),
+        label(target.title, WIDTH / 2, 96, { align: "center", size: 15, weight: 700 }),
+        label(trimStr(target.name, 56), WIDTH / 2, 121, { align: "center", size: 11, weight: 650, max_width: 257 }),
+        label(target.hint, WIDTH / 2, 144, { align: "center", size: 10, fill: COLOR.muted }),
+        ...button("取消", 130, 169, 73, "cancel-delete", "neutral"),
+        ...button("确认删除", 214, 169, 91, "confirm-delete", "danger")
+    );
+    return { state: "idle", label: "确认删除" };
+}
+
+function snapshot(state) {
+    return {
+        records: state.records,
+        customCompanies: state.customCompanies,
+        customRoles: state.customRoles,
+        removedCompanies: state.removedCompanies,
+        removedRoles: state.removedRoles,
+        notifiedIds: state.notifiedIds,
+        ui: state.ui
+    };
+}
+
 function render(state) {
     const nodes = [];
     const notice = makeNotice(state);
     let status = { state: "idle", label: "面试进度本" };
     const list = getList(state);
     const current = getCurrent(state, list);
+    const target = deleteTarget(state, list);
+    if (!target) state.ui.confirmDelete = null;
 
-    if (state.ui.mode === "add") {
+    if (target) {
+        status = drawDeleteDialog(nodes, target);
+    } else if (state.ui.mode === "add") {
         status = drawAddMode(nodes, state);
     } else if (state.ui.mode === "config") {
         status = drawConfigMode(nodes, state);
@@ -864,15 +923,7 @@ function render(state) {
         canvas: { height: HEIGHT, nodes },
         pinned: toPinned(state),
         ...(notice ? { notice } : {}),
-        storage: {
-            records: state.records,
-            customCompanies: state.customCompanies,
-            customRoles: state.customRoles,
-            removedCompanies: state.removedCompanies,
-            removedRoles: state.removedRoles,
-            notifiedIds: state.notifiedIds,
-            ui: state.ui
-        }
+        storage: snapshot(state)
     };
 }
 
@@ -888,6 +939,30 @@ function action(input) {
     const form = input.action?.form ?? {};
     const list = getList(state);
     const current = getCurrent(state, list);
+    const target = deleteTarget(state, list);
+    if (target) {
+        // 确认窗口只处理确认和取消，删除始终绑定打开窗口时的记录 ID 或选项名称。
+        if (id === "cancel-delete") state.ui.confirmDelete = null;
+        if (id !== "confirm-delete") return render(state);
+        state.ui.confirmDelete = null;
+        if (target.kind === "record") {
+            state.records = state.records.filter(row => row.id !== target.key);
+            if (current?.id === target.key) {
+                const index = list.indexOf(current);
+                state.ui.selectedId = (list[index + 1] ?? list[index - 1])?.id ?? null;
+            }
+            return render(state);
+        }
+        if (target.kind === "company") {
+            state.customCompanies = state.customCompanies.filter(company => company.name !== target.key);
+            state.removedCompanies.push(target.key);
+        } else {
+            state.customRoles = state.customRoles.filter(role => role !== target.key);
+            state.removedRoles.push(target.key);
+        }
+        state.ui.cfgMsg = { ok: true, text: `已移除「${target.key}」` };
+        return render(init({ ...input, storage: snapshot(state) }));
+    }
     if (state.ui.mode === "add" && state.ui.draft.step === 3 && typeof form.f2 === "string") {
         state.ui.draft.note = noteValue(form.f2);
     }
@@ -911,11 +986,12 @@ function action(input) {
         if (list[next * RECORDS_PER_PAGE]) state.ui.selectedId = list[next * RECORDS_PER_PAGE].id;
         state.ui.confirmDelete = null;
     } else if (id === "open-add") {
-        const firstCo = state.companies[0] ?? { name: "字节跳动", rounds: 3 };
+        const firstCo = state.companies[0];
         state.ui.mode = "add";
+        state.ui.optionPage = 0;
         state.ui.draft = {
-            step: 1, company: firstCo.name, rounds: firstCo.rounds,
-            role: state.roles[0] ?? "前端开发", ivDayOffset: 1, ivTime: "14:30", ivDur: 60, note: ""
+            step: 1, company: firstCo?.name ?? null, rounds: firstCo?.rounds ?? 2,
+            role: state.roles[0] ?? null, ivDayOffset: 1, ivTime: "14:30", ivDur: 60, note: ""
         };
     } else if (id === "open-config") {
         state.ui.configReturnToAdd = state.ui.mode === "add";
@@ -923,20 +999,21 @@ function action(input) {
         state.ui.configText = "";
         state.ui.cfgRounds = 2;
         state.ui.cfgMsg = null;
+        state.ui.optionPage = 0;
         state.ui.mode = "config";
     } else if (id === "cancel") {
         state.ui.mode = state.ui.mode === "config" && state.ui.configReturnToAdd ? "add" : "browse";
         if (state.ui.mode === "add") {
             const draft = state.ui.draft;
             if (!state.companies.some(company => company.name === draft.company)) {
-                draft.company = state.companies[0]?.name ?? "新公司";
+                draft.company = state.companies[0]?.name ?? null;
                 draft.rounds = state.companies[0]?.rounds ?? 2;
             }
-            if (!state.roles.includes(draft.role)) draft.role = state.roles[0] ?? "研发";
+            if (!state.roles.includes(draft.role)) draft.role = state.roles[0] ?? null;
         }
         state.ui.configReturnToAdd = false;
         state.ui.configText = "";
-        state.ui.confirmDelete = null;
+        state.ui.optionPage = 0;
     } else if (id === "open-edit-note" && current) {
         state.ui.mode = "edit-note";
     } else if (id === "save-note" && state.ui.mode === "edit-note" && current && typeof form.note === "string") {
@@ -991,9 +1068,11 @@ function action(input) {
         state.ui.draft.rounds = rounds(id.slice(8));
     } else if (id === "add-step-1") {
         state.ui.draft.step = 1;
-    } else if (id === "add-step-2") {
+        state.ui.optionPage = 0;
+    } else if (id === "add-step-2" && (state.ui.draft.step === 3 || state.companies.length)) {
         state.ui.draft.step = 2;
-    } else if (id === "add-step-3") {
+        state.ui.optionPage = 0;
+    } else if (id === "add-step-3" && state.roles.length) {
         state.ui.draft.step = 3;
     } else if (id.startsWith("add-day-")) {
         const v = id.slice(8);
@@ -1004,13 +1083,18 @@ function action(input) {
         state.ui.draft.ivDur = Number(id.slice(8)) || 60;
     } else if (id === "next-step" && state.ui.mode === "add" && state.ui.draft.step === 3) {
         const d = state.ui.draft;
+        if (!d.company || !d.role) {
+            d.step = d.company ? 2 : 1;
+            state.ui.optionPage = 0;
+            return render(state);
+        }
         const hasDate = d.ivDayOffset !== null && d.ivDayOffset !== undefined;
         const startTime = hasDate ? `${formatYMD(state.localNow + d.ivDayOffset * DAY_MS)} ${d.ivTime || "14:30"}` : "待约面";
         const endTime = hasDate ? addMinutesToTime(d.ivTime || "14:30", d.ivDur || 60) : "";
         const newRec = {
             id: "r_" + state.now,
-            company: d.company || "新公司",
-            role: d.role || "研发",
+            company: d.company,
+            role: d.role,
             totalTechRounds: d.rounds || 2,
             techPassed: 0,
             status: "流程中",
@@ -1029,10 +1113,14 @@ function action(input) {
         state.ui.cfgTab = "companies";
         state.ui.configText = "";
         state.ui.cfgMsg = null;
+        state.ui.optionPage = 0;
     } else if (id === "cfg-tab-roles") {
         state.ui.cfgTab = "roles";
         state.ui.configText = "";
         state.ui.cfgMsg = null;
+        state.ui.optionPage = 0;
+    } else if (id === "previous-option-page" || id === "next-option-page") {
+        state.ui.optionPage = Math.max(0, state.ui.optionPage + (id === "next-option-page" ? 1 : -1));
     } else if (id.startsWith("cfg-rd-")) {
         state.ui.cfgRounds = rounds(id.slice(7));
     } else if (id === "cfg-add-co" && state.ui.mode === "config") {
@@ -1046,10 +1134,8 @@ function action(input) {
         state.customCompanies.push({ name: raw, rounds: state.ui.cfgRounds });
         state.ui.configText = "";
         state.ui.cfgMsg = { ok: true, text: `已添加公司「${raw}」` };
-        return render(init({
-            ...input,
-            storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
-        }));
+        state.ui.optionPage = Math.floor(state.companies.length / OPTIONS_PER_PAGE);
+        return render(init({ ...input, storage: snapshot(state) }));
     } else if (id === "cfg-add-ro" && state.ui.mode === "config") {
         const raw = state.ui.configText.trim();
         if (!raw || state.roles.includes(raw)) {
@@ -1060,40 +1146,21 @@ function action(input) {
         if (!state.customRoles.includes(raw)) state.customRoles.push(raw);
         state.ui.configText = "";
         state.ui.cfgMsg = { ok: true, text: `已添加岗位「${raw}」` };
-        return render(init({
-            ...input,
-            storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
-        }));
-    } else if (id.startsWith("cfg-del-co-")) {
-        const c = state.companies[Number(id.slice(11))];
-        if (c) {
-            state.customCompanies = state.customCompanies.filter(x => x.name !== c.name);
-            if (!state.removedCompanies.includes(c.name)) state.removedCompanies.push(c.name);
-        }
-        return render(init({
-            ...input,
-            storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
-        }));
-    } else if (id.startsWith("cfg-del-ro-")) {
-        const r = state.roles[Number(id.slice(11))];
-        if (r) {
-            state.customRoles = state.customRoles.filter(x => x !== r);
-            if (!state.removedRoles.includes(r)) state.removedRoles.push(r);
-        }
-        return render(init({
-            ...input,
-            storage: { ...state.saved, customCompanies: state.customCompanies, removedCompanies: state.removedCompanies, customRoles: state.customRoles, removedRoles: state.removedRoles, records: state.records, ui: state.ui }
-        }));
+        state.ui.optionPage = Math.floor(state.roles.length / OPTIONS_PER_PAGE);
+        return render(init({ ...input, storage: snapshot(state) }));
+    } else if (state.ui.mode === "config" && (id.startsWith("cfg-del-co-") || id.startsWith("cfg-del-ro-"))) {
+        const index = Number(id.slice(11));
+        const company = id.startsWith("cfg-del-co-");
+        const key = company ? state.companies[index]?.name : state.roles[index];
+        if (key) state.ui.confirmDelete = { kind: company ? "company" : "role", key };
     } else if (id === "cfg-reset") {
         state.customCompanies = [];
         state.customRoles = [];
         state.removedCompanies = [];
         state.removedRoles = [];
         state.ui.cfgMsg = { ok: true, text: "已恢复默认选项" };
-        return render(init({
-            ...input,
-            storage: { ...state.saved, customCompanies: [], removedCompanies: [], customRoles: [], removedRoles: [], records: state.records, ui: state.ui }
-        }));
+        state.ui.optionPage = 0;
+        return render(init({ ...input, storage: snapshot(state) }));
     } else if (id.startsWith("set-round-") && current?.group === "active") {
         const target = id.slice(10);
         if (target === "hr") {
@@ -1148,14 +1215,9 @@ function action(input) {
         current.updatedAt = state.now;
         state.ui.tab = "active";
         state.ui.selectedId = current.id;
-    } else if (id === "ask-delete" && current) {
-        state.ui.confirmDelete = current.id;
-    } else if (id === "cancel-delete") {
-        state.ui.confirmDelete = null;
-    } else if (id === "confirm-delete" && current?.group === "ended" && state.ui.confirmDelete === current.id) {
-        state.records = state.records.filter(r => r.id !== current.id);
-        state.ui.confirmDelete = null;
-        state.ui.selectedId = getList(state)[0]?.id ?? null;
+    } else if (state.ui.mode === "browse" && (id === "ask-delete" || id.startsWith("del-"))) {
+        const record = id === "ask-delete" ? current : list.find(row => row.id === id.slice(4));
+        if (record) state.ui.confirmDelete = { kind: "record", key: record.id };
     } else if (id === "seed-demo" && state.ui.tab === "active" && !state.records.length) {
         state.records = [
             {

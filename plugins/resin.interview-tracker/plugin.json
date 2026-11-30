@@ -3,7 +3,7 @@
   "name": "面试进度本",
   "titleAccent": "进度本",
   "author": "Resin",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "api": 1,
   "runtime": "js",
   "refreshSeconds": 60,
