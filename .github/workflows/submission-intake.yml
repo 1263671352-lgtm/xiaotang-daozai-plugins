@@ -1,0 +1,13 @@
+name: Plugin submission intake
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions: {}
+jobs:
+  signal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      # Wake the default-branch checker; do not use secrets, artifacts, or PR code.
+      - run: echo "Submission received"

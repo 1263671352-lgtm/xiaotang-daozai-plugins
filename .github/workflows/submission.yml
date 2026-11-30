@@ -1,8 +1,10 @@
 name: 插件投稿校验
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+  workflow_run:
+    workflows: [Plugin submission intake]
+    types: [completed]
+  schedule:
+    - cron: '17,47 * * * *'
   issue_comment:
     types: [created, edited, deleted]
   workflow_dispatch:
@@ -12,20 +14,43 @@ on:
         required: true
         type: number
 permissions:
+  checks: read
   contents: read
   issues: read
   pull-requests: read
 jobs:
-  check:
-    name: 核验插件投稿
+  resolve:
+    name: Identify current PR
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'issue_comment' ||
         (github.event.issue.pull_request &&
           (startsWith(github.event.comment.body, '授权更新 ') ||
            startsWith(github.event.changes.body.from, '授权更新 '))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      targets: ${{ steps.pr.outputs.targets }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/submission_trigger.py
+  check:
+    name: 核验插件投稿
+    needs: resolve
+    if: needs.resolve.outputs.targets != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.targets) }}
     concurrency:
-      group: plugin-approval-${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
+      group: plugin-approval-${{ matrix.number }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -46,5 +71,7 @@ jobs:
       - name: 校验变更和维护者授权
         env:
           GH_TOKEN: ${{ github.token }}
+          PLUGIN_PR_NUMBER: ${{ matrix.number }}
+          PLUGIN_EXPECTED_HEAD: ${{ matrix.head }}
           PLUGIN_APPROVAL_TOKEN: ${{ steps.approval-app.outputs.token }}
         run: python3 scripts/plugin_approval.py
