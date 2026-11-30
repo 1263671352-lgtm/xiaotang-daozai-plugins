@@ -13,6 +13,12 @@ VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 USB_ID = re.compile(r"[0-9a-fA-F]{4}")
 WIRELESS_ID = "daozai.wireless-receivers"
 WIRELESS_ENTRY = "wireless-receivers.json"
+WIRELESS_BATTERY_PROTOCOLS = (
+    "compx", "logitech-hidpp-2", "endgame-xm2we", "hyperx-cloud-ii-core",
+    "hyperx-cloud-iii-s", "hyperx-cloud-alpha-2", "steelseries-nova-7",
+    "steelseries-nova-elite", "mouse-feature-83", "vaxee-4k",
+    "mchose-m7-ultra", "mchose-a5-pro-max",
+)
 MAIL_VIEW_ENTRY = "mail-view.json"
 MATERIAL_ENTRY = re.compile(r"[a-zA-Z0-9_-]+\.wgsl")
 MATERIAL_LIMIT = 64 * 1024
@@ -85,13 +91,17 @@ def check_wireless(payload, manifest):
     data = json.loads(payload.decode("utf-8"))
     if (not isinstance(data, dict) or data.keys() != {"id", "api_version", "version", "receivers"}
             or data["id"] != manifest["id"] or type(data["api_version"]) is not int
-            or data["api_version"] != manifest["api"] or data["version"] != manifest["version"]
+            or data["api_version"] not in (1, 2) or data["version"] != manifest["version"]
             or not isinstance(data["receivers"], list)):
         raise ValueError("接收器识别表的 ID、接口版本、包版本或格式不符")
+    required = {"vid", "pid", "name"}
+    allowed = required | {"battery_protocol"} if data["api_version"] == 2 else required
     seen = set()
     for row in data["receivers"]:
-        if not isinstance(row, dict) or row.keys() != {"vid", "pid", "name"}:
-            raise ValueError("接收器条目必须包含 VID、PID 和名称")
+        if not isinstance(row, dict) or not required <= row.keys() <= allowed:
+            raise ValueError("接收器条目字段与接口版本不符")
+        if "battery_protocol" in row and row["battery_protocol"] not in WIRELESS_BATTERY_PROTOCOLS:
+            raise ValueError("接收器电量协议无效")
         vid, pid, name = row["vid"], row["pid"], row["name"]
         if not all(isinstance(value, str) and USB_ID.fullmatch(value) for value in (vid, pid)) or vid == "0000":
             raise ValueError("接收器 VID/PID 无效")

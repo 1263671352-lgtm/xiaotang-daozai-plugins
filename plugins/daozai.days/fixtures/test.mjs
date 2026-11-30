@@ -25,6 +25,20 @@ function input(name) {
     };
 }
 
+test("侧边常驻保留完整天数并滚动自定义文字，旧本体继续用原画布", () => {
+    const fixture = input("anniversary");
+    const old = plugin.refresh(fixture).pinned;
+    assert.equal(old.side_canvas, undefined);
+    const current = plugin.refresh({...fixture, supports_pinned_side_canvas: true}).pinned;
+    assert.deepEqual(current.canvas, old.canvas);
+    assert.equal(current.side_canvas.width, 32);
+    const [value, caption] = current.side_canvas.nodes;
+    assert.match(value.text, /^\d+天了$/);
+    assert.match(caption.group[0].text, /开工纪念/);
+    assert.equal(caption.group[0].loop.kind, "flow");
+    assert.equal(plugin.refresh({...input("ordinary"), supports_pinned_side_canvas: true}).pinned.side_canvas, undefined);
+});
+
 test("我的日子由独立功能管理，不向待办输出卡片", () => {
     const output = plugin.refresh(input("ordinary"));
     assert.equal(manifest.owner, "status");

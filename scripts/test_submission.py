@@ -178,6 +178,54 @@ def test_accepts_material_source_submission(plugin, monkeypatch, tmp_path):
     assert files["sample.wgsl"] == WGSL
 
 
+@pytest.mark.parametrize("api_version,protocols", [
+    (1, {}),
+    (2, {}),
+    (2, {"battery_protocol": "compx"}),
+    (2, {"battery_protocol": "logitech-hidpp-2"}),
+    (2, {"battery_protocol": "endgame-xm2we"}),
+    (2, {"battery_protocol": "hyperx-cloud-ii-core"}),
+    (2, {"battery_protocol": "hyperx-cloud-iii-s"}),
+    (2, {"battery_protocol": "hyperx-cloud-alpha-2"}),
+    (2, {"battery_protocol": "steelseries-nova-7"}),
+    (2, {"battery_protocol": "steelseries-nova-elite"}),
+    (2, {"battery_protocol": "mouse-feature-83"}),
+    (2, {"battery_protocol": "vaxee-4k"}),
+    (2, {"battery_protocol": "mchose-m7-ultra"}),
+    (2, {"battery_protocol": "mchose-a5-pro-max"}),
+])
+def test_accepts_wireless_receiver_protocol_data(api_version, protocols):
+    manifest = {"id": submission.WIRELESS_ID, "api": 1, "version": "1.1.0"}
+    data = {"id": manifest["id"], "api_version": api_version, "version": manifest["version"],
+            "receivers": [{"vid": "3554", "pid": "F58A", "name": "接收器", **protocols}]}
+    submission.check_wireless(json.dumps(data).encode(), manifest)
+
+
+@pytest.mark.parametrize("api_version,protocols,error", [
+    (1, {"battery_protocol": "compx"}, "接收器条目"),
+    (2, {"battery_protocol": "unknown"}, "电量协议"),
+    (2, {"battery_protocol": None}, "电量协议"),
+    (2, {"other": "compx"}, "接收器条目"),
+    (3, {}, "接口版本"),
+])
+def test_rejects_wireless_receiver_protocol_data(api_version, protocols, error):
+    manifest = {"id": submission.WIRELESS_ID, "api": 1, "version": "1.1.0"}
+    data = {"id": manifest["id"], "api_version": api_version, "version": manifest["version"],
+            "receivers": [{"vid": "3554", "pid": "F58A", "name": "接收器", **protocols}]}
+    with pytest.raises(ValueError, match=error):
+        submission.check_wireless(json.dumps(data).encode(), manifest)
+
+
+def test_rejects_duplicate_wireless_receivers_with_different_protocols():
+    manifest = {"id": submission.WIRELESS_ID, "api": 1, "version": "1.1.0"}
+    data = {"id": manifest["id"], "api_version": 2, "version": manifest["version"],
+            "receivers": [{"vid": "3554", "pid": "F58A", "name": "接收器"},
+                          {"vid": "3554", "pid": "f58a", "name": "重复接收器",
+                           "battery_protocol": "compx"}]}
+    with pytest.raises(ValueError, match="重复的 VID/PID"):
+        submission.check_wireless(json.dumps(data).encode(), manifest)
+
+
 @pytest.mark.parametrize("fields,source,extras,error", [
     ({"entry": "nested/sample.wgsl"}, WGSL, {}, "包根目录"),
     ({"owner": "status"}, WGSL, {}, "清单 owner"),

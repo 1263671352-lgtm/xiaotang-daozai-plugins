@@ -141,15 +141,16 @@ def complete_check(repo, check_id, token, conclusion, summary):
 
 
 def main():
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    subject = event.get("pull_request") or event.get("issue") or event.get("inputs")
-    number = int(subject["number"])
+    number = int(os.environ["PLUGIN_PR_NUMBER"])
+    expected_head = os.environ.get("PLUGIN_EXPECTED_HEAD")
     repo = f"repos/{os.environ['GITHUB_REPOSITORY']}"
     pull = api(f"{repo}/pulls/{number}")
     if pull["state"] != "open" or pull["base"]["ref"] != "main":
         return
 
     base, head = pull["base"]["sha"], pull["head"]["sha"]
+    if expected_head and expected_head != head:
+        return
     git(ROOT, "fetch", "--no-tags", "origin", "refs/heads/main")
     git(ROOT, "fetch", "--no-tags", "origin", f"refs/pull/{number}/head")
     if git(ROOT, "rev-parse", "FETCH_HEAD").decode().strip() != head:

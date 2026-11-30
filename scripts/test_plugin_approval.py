@@ -178,15 +178,13 @@ class PluginApprovalTests(unittest.TestCase):
 
 class PluginApprovalReportingTests(unittest.TestCase):
     def setUp(self):
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        event = directory / "event.json"
-        event.write_text('{"pull_request":{"number":7}}', encoding="utf-8")
+        self.head = "a" * 40
         self.enterContext(patch.dict(os.environ, {
-            "GITHUB_EVENT_PATH": str(event),
+            "PLUGIN_PR_NUMBER": "7",
+            "PLUGIN_EXPECTED_HEAD": self.head,
             "GITHUB_REPOSITORY": "owner/plugins",
             "PLUGIN_APPROVAL_TOKEN": "test-token",
         }))
-        self.head = "a" * 40
         self.pull = {
             "state": "open",
             "base": {"ref": "main", "sha": "b" * 40, "repo": {"owner": {"login": OWNER}}},
@@ -222,6 +220,17 @@ class PluginApprovalReportingTests(unittest.TestCase):
         ):
             plugin_approval.main()
         api.assert_called_once_with("repos/owner/plugins/pulls/7")
+
+
+    def test_does_not_report_if_head_changed_after_resolution(self):
+        with (
+            patch.dict(os.environ, {"PLUGIN_EXPECTED_HEAD": "c" * 40}),
+            patch.object(plugin_approval, "git") as git,
+            patch.object(plugin_approval, "api", return_value=self.pull) as api,
+        ):
+            plugin_approval.main()
+        api.assert_called_once_with("repos/owner/plugins/pulls/7")
+        git.assert_not_called()
 
 
 class PluginApprovalCompletionTests(unittest.TestCase):

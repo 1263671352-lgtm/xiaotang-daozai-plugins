@@ -6,10 +6,10 @@
 
 - 罗技 M185 Nano 接收器（USB `046D:C542`）。[罗技 M185 技术规格](https://support.logi.com/hc/en-ca/articles/360023302074-M185-Technical-Specifications)
 
-- VXE 蜻蜓 R1 无线接收器（USB `373B:10C9`）。
+- ATK/VXE 2.4G 接收器（USB `373B:10C9`）。
 - VGN V87 Pro 2.4G 接收器（USB `391D:2A06`）。
 
-同系列其他版本可能使用不同接收器，请按 USB ID 核对。兼容包仅补充接收器识别，不增加电量或充电状态读取；最早新增的两个 ID 的来源为[岛仔 #267 的用户反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7160973342)，待真机复测。
+同系列其他版本可能使用不同接收器，请按 USB ID 核对。最早新增的两个 ID 的来源为[岛仔 #267 的用户反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7160973342)，待真机复测。
 
 ## 1.0.1 补充的其他接收器
 
@@ -111,6 +111,206 @@
 | `3057:2001` | VAXEE 4K 通用接收器，[来源](https://github.com/HeyOkay/HaloBattery/blob/15a73ac4d88435a771b0060b28171733a43dab06/docs/protocols.md#L354-L358) |
 | `3554:F505` | VGN Dragonfly 4K 通用接收器，[来源](https://github.com/HeyOkay/HaloBattery/blob/15a73ac4d88435a771b0060b28171733a43dab06/docs/protocols.md#L290-L297) |
 | `36A7:A880` | WLmouse Beast X Max 8K 2.4G 接收器，[来源](https://github.com/HeyOkay/HaloBattery/blob/15a73ac4d88435a771b0060b28171733a43dab06/docs/protocols.md#L366-L370) |
+
+## 1.1.0 电量协议
+
+为支持接收器表接口版本 2 的岛仔提供两项 2.4G 电量协议映射。
+
+| USB VID:PID | 协议与来源 |
+| --- | --- |
+| `3554:F58A` | Compx，[VXE R1 Pro Max 原配 1K 接收器实测](https://github.com/HeyOkay/HaloBattery/issues/87) |
+| `3554:F505` | Compx，[VGN Dragonfly 4K 接收器实测](https://github.com/HeyOkay/HaloBattery/issues/323) |
+
+## 1.2.0 电量协议
+
+以下为新增映射，供提供对应电量协议的岛仔版本使用。
+
+| USB VID:PID | 来源 |
+| --- | --- |
+| `3367:1961` | [Endgame Gear XM2we](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#endgame-gear-xm2we) |
+| `03F0:0995` | [HyperX Cloud II Core Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#hyperx-cloud-ii-core-wireless) |
+| `03F0:02CC`、`03F0:06BE` | [HyperX Cloud III S Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#hyperx-cloud-iii-s-wireless) |
+| `03F0:08BE` | [HyperX Cloud Alpha 2](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#hyperx-cloud-alpha-2) |
+| `1038:22A1` | [SteelSeries Arctis Nova 7](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#steelseries-arctis-nova-7) |
+| `1038:2244` | [SteelSeries Arctis Nova Elite](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#steelseries-arctis-nova-elite) |
+| `373E:001E`、`36A7:A880` | [LAMZU Maya X 8K](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#lamzu-maya-x)与 [WLmouse Beast X Max 8K](https://github.com/HeyOkay/HaloBattery/issues/387) 使用同一电量查询 |
+| `5253:1020` | [迈从 M7 Ultra](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#mchose-m7-ultra)及[共用 ID 的 L7 Pro](https://github.com/alexfrih/mchose-linux/blob/main/PROTOCOL.md) |
+| `2023:F013` | [迈从 A5 Pro Max 原配 1K 接收器](https://github.com/HeyOkay/HaloBattery/issues/149) |
+| `3057:2001` | [VAXEE 4K 接收器](https://github.com/HeyOkay/HaloBattery/blob/v1.17.0/docs/protocols.md#vaxee-wireless-mice-3057) |
+| `373B:10C9` | [ATK A9 SE 实测及 VXE R1 S 共用接收器反馈](https://github.com/HeyOkay/HaloBattery/pull/347) |
+
+## 1.3.0 补充的接收器
+
+以下 USB ID 来自 [HaloBattery 1.18.0 设备资料](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/devices.md)、协议资料和用户的接收器实测。包内继续提供 1.2.0 的 15 条电量协议映射。新增 ID 用于识别接收器，电量由岛仔的可选组件按实际设备读取。
+
+| USB VID:PID | 已核对的设备 |
+| --- | --- |
+| `03F0:0F98` | [HyperX Pulsefire Haste 2 Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#hyperx-pulsefire-haste-2-wireless-ngenuity-protocol) |
+| `03F0:0FCC` | [HyperX Cloud III Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/devices.md#L63) |
+| `046A:00EA` | [CHERRY MX 3.0S Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#cherry-mx-30s-wireless) |
+| `046D:0AC4` | [罗技 G535](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) |
+| `046D:0ACB` | [罗技 G435](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) |
+| `046D:0B21` | [罗技 G325](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) |
+| `046D:0B45` | [罗技 G PRO X 3 LIGHTSPEED 耳机接收器](https://github.com/HeyOkay/HaloBattery/issues/343)，已核对接收器；电量待实测 |
+| `046D:C54F` | [罗技 G PRO X3 SUPERSTRIKE](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#logitech-g-pro-x3-superstrike) |
+| `054C:0E53` | [索尼 INZONE H9](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#sony-inzone-h9) |
+| `054C:0EBF` | [索尼 INZONE H5](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#sony-inzone-h5) |
+| `054C:0FA8` | [索尼 INZONE H9 II](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#sony-inzone-h9-ii) |
+| `093A:EB02` | [Ninjutso Sora V3](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#ninjutso-sora-v3-093aeb02) |
+| `0951:1718` | [HyperX Cloud II Wireless 金士顿版](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#hyperx-cloud-ii-wireless) |
+| `0951:173F` | [HyperX Cloud Core Wireless](https://github.com/LennardKittner/HyperHeadset/issues/59) |
+| `0B05:1963` | [华硕 TUF Gaming H3 Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#asus-tuf-gaming-h3-wireless) |
+| `0B05:1C92` | [ROG Raikiri II](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#asus-rog-raikiri-ii) |
+| `0DB0:1620` | [微星 STRIKE PRO WIRELESS](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) |
+| `0DB0:1FC6` | [微星 VERSA PRO WIRELESS](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) |
+| `1038:1290` | [SteelSeries Arctis Pro Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#steelseries-arctis-pro-wireless) |
+| `1038:1838` | [SteelSeries Aerox 3 Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#steelseries-aerox-3-wireless) |
+| `1038:1858` | [SteelSeries Aerox 9 Wireless](https://github.com/HeyOkay/HaloBattery/issues/79) |
+| `1038:2269` | [SteelSeries Arctis Nova 3P Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#steelseries-arctis-and-gamebuds-other-models) |
+| `1038:2317` | [SteelSeries Arctis GameBuds X](https://github.com/HeyOkay/HaloBattery/issues/146) |
+| `10F5:225E` | [Turtle Beach Atlas Air](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#1170-release-exclusions-and-confirmations) |
+| `14A5:C009` | [iRocks M31R](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#irocks-m31r) |
+| `1532:00C8` | [雷蛇 Pro Click V2 Vertical Edition](https://github.com/HeyOkay/HaloBattery/issues/58) |
+| `1532:00E3` | [雷蛇 Basilisk V4 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#razer-wireless-mice-other-openrazer-models) |
+| `1532:00E6` | [雷蛇 Viper V4 Pro](https://github.com/HeyOkay/HaloBattery/issues/333) |
+| `1532:0552` | [雷蛇 Barracuda X 2022](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#razer-barracuda-x-2022-24-ghz) |
+| `1532:0565` | [雷蛇 BlackShark V2 HyperSpeed](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#razer-blackshark-v2-hyperspeed-mediatek) |
+| `1532:056C` | [雷蛇 Kraken V4](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#razer-kraken-v4) |
+| `1532:0577` | [雷蛇 BlackShark V3 Pro](https://github.com/HeyOkay/HaloBattery/issues/519) |
+| `1532:057D` | [雷蛇 BlackShark V3 X HyperSpeed](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#razer-blackshark-v3-x-hyperspeed) |
+| `1915:0723` | [达摩鲨 N5 1K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#darmoshark-n5) |
+| `1B1C:0A64` | [海盗船 Virtuoso RGB Wireless XT](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#corsair-virtuoso-rgb-wireless-se--xt) |
+| `1B1C:1BA6` | [海盗船 M65 RGB Ultra Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#corsair-m65-rgb-ultra-wireless) |
+| `1B1C:1BDC` | [海盗船 M75 Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#corsair-dark-core-rgb-pro-se) |
+| `1B1C:2B2A` | [海盗船 Sabre V2 Pro Ultralight](https://github.com/HeyOkay/HaloBattery/issues/290)，已核对接收器；电量待实测 |
+| `1B1C:2B42` | [海盗船 Sabre V3 Pro Ultralight](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#corsair-sabre-v3-pro-ultralight) |
+| `1D57:FA60` | [Attack Shark X11、R1 和 X3 Max](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#inphic-and-attack-shark-mice-1d57-receivers) |
+| `1D57:FA65` | [Inphic IN9 Pro 和 Delux M900 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#inphic-and-attack-shark-mice-1d57-receivers) |
+| `20BC:515C` | [北通 KP40D](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#beitong-kp40d) |
+| `249A:5C2F` | [AJAZZ AJ179 V2 MAX](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/providers/ajazz.py#L66-L73) |
+| `24AE:185A` | [雷柏 VT9 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#passive-inphic--attack-shark-and-rapoo-readers) |
+| `2516:01B7` | [酷冷至尊 MM712/MM731](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#cooler-master-mm712--mm731) |
+| `258A:2024` | [Glorious Model O- Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#glorious-model-o-o--d-and-d--wireless) |
+| `28DE:1304` | [Steam Controller 2025](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#steam-controller-2025-with-its-puck) |
+| `2CA3:4011` | [DJI Mic Mini 2](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#dji-mic-mini-2)、[大疆无线频率规格](https://dl.djicdn.com/downloads/MIC_MINI_2/20260421/SG/SG.pdf) |
+| `2DC8:310B` | [八位堂 Ultimate 2 Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#8bitdo-ultimate-2-wireless-xinput) |
+| `3151:402D` | [AJAZZ AJ159 Pro 8K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#ajazz-aj159-pro) |
+| `3151:5006` | [Attack Shark X820 Ultra](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#attack-shark-r5-ultra) |
+| `3151:5026` | [MonsGeek FUN60 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#monsgeek-fun60-pro) |
+| `3367:1970` | [Endgame Gear XM2w 4K、OP1w 4K 系列](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#endgame-gear-xm2w-4k-op1w-4k-4k-dongle)，已核对接收器；电量待实测 |
+| `342D:E411` | [Red Square Alumix TKL](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#red-square-alumix-tkl-rsq-20055) |
+| `3434:D028` | [Keychron Ultra-Link 8K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#keychron-ultra-link-8k-keychron-m5) |
+| `34F0:3210` | [Skullcandy PLYR](https://github.com/HeyOkay/HaloBattery/issues/104) |
+| `34F0:5310` | [Skullcandy Crusher PLYR 720](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#skullcandy-plyr--crusher-plyr-720) |
+| `3537:100B` | [盖世小鸡 Cyclone 2](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#gamesir-g7-pro-8k) |
+| `3537:10C6` | [盖世小鸡 G7 Pro 8K Aimlabs](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#gamesir-g7-pro-8k) |
+| `3554:F50D` | [LAMZU Pro 1K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#lamzu-atlantis-v2) |
+| `3554:F520` | [Teevolution Terra Pro 1K](https://github.com/HeyOkay/HaloBattery/issues/448) |
+| `3554:F527` | [Zaopin Z2 4K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#zaopin-z2-4k) |
+| `3554:FA0A` | [Lofree Flow Lite84](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#lofree-flow-lite84) |
+| `3554:FB08` | [IO Aurora](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#io-aurora) |
+| `3554:FB44` | [Attack Shark R11 Ultra 8K](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#attack-shark-r11-ultra) |
+| `36B0:3002` | [URX Core75](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#urx-core75-24-ghz) |
+| `36EB:1087` | [Akko Verge S9 Ultra](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#akko-verge-s9-ultra) |
+| `3710:5406` | [Pulsar 8K Dongle Gen.2](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) |
+| `373B:101A` | [ATK X1 Pro 1K](https://github.com/HeyOkay/HaloBattery/issues/230#issuecomment-6631717770) |
+| `373E:0047` | [Attack Shark R5 Ultra](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#attack-shark-r5-ultra) |
+| `3770:0200` | [Hitscan Hyperlight](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#hitscan-hyperlight) |
+| `37B0:000C` | [LAMZU Tachi](https://github.com/HeyOkay/HaloBattery/issues/262)，已核对接收器；电量待实测 |
+| `3837:100A` | [迈从 A7 V2 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#mchose-a7-v2-pro) |
+| `3837:100B` | [迈从 A7 V2 Ultra](https://github.com/HeyOkay/HaloBattery/issues/4)，已核对接收器；电量待实测 |
+| `3837:3033` | [迈从 K99 V3 和 G75 V2](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#mchose-k99-v3-24-ghz) |
+| `3837:6045` | [迈从 X9](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#mchose-x9) |
+| `413C:211D` | [Alienware Pro Wireless Gaming Keyboard](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#alienware-pro-wireless-gaming-keyboard) |
+| `41E4:2004` | [迈从 G98 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#mchose-k87--g98-pro) |
+
+`3837:1018` 使用通用接收器名，[迈从 A7 V3 Ultra+](https://github.com/wushuai0802/myfinder-device-battery/issues/535#issuecomment-6813853849)和[迈从 K7 V2 Ultra+](https://github.com/HeyOkay/HaloBattery/pull/403)均有实测。`3554:FA09` 使用通用 Compx 键盘接收器名，[狼蛛 F75 与 LEOBOG Hi75C](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max)也使用此 ID。
+
+`05AC:024F` 同时用于有线 Apple 键盘，录入需要产品和接口条件。[AULA F108 Pro](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#aula-f108-pro) 使用产品 `F108Pro Dongle` 和接口 3 的 `FF60:0061`。[Lofree Flow Lite84](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#lofree-flow-lite84) 使用 `2.4G Wireless Receiver` 和 `FF02:0002`。
+
+`03F0:0795` 为 [HyperX Cloud II Core Wireless](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/protocols.md#hyperx-cloud-ii-core-wireless) 接收器的第二身份。两者可同时出现，兼容包沿用 `03F0:0995` 识别这一接收器。
+
+本地验证可用岛仔作者测试版执行 `--plugin-test <plugin.json 路径>`，参见[作者投稿说明](../../docs/author-submission.md)。
+
+## 1.4.0 补充的接收器
+
+新增 22 个接收器 ID。启用电量增强后，由现有采集组件读取电量。
+
+| USB VID:PID | 设备与实测来源 |
+| --- | --- |
+| `0B05:18D6` | ROG Strix Go 2.4 无线接收器，[HaloBattery #190](https://github.com/HeyOkay/HaloBattery/issues/190) |
+| `0ECB:206B` | JBL Quantum 350 Wireless 2.4G 接收器，[HaloBattery #511](https://github.com/HeyOkay/HaloBattery/pull/511) |
+| `10F5:2251` | Turtle Beach Stealth 700X Gen 3 2.4G 接收器，[HaloBattery #211](https://github.com/HeyOkay/HaloBattery/pull/211) |
+| `10F5:2285` | Turtle Beach Stealth Pro II Xbox 2.4G 接收器，[HaloBattery #401](https://github.com/HeyOkay/HaloBattery/issues/401) |
+| `10F5:229B` | Turtle Beach Stealth Pro II 2.4G 接收器，[HaloBattery #173](https://github.com/HeyOkay/HaloBattery/issues/173) |
+| `1532:0088` | 雷蛇 Basilisk Ultimate 2.4G 接收器，[上游设备表及雷蛇原装接收器 ID](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/devices.md) · [OpenRazer](https://github.com/openrazer/openrazer#supported-devices) |
+| `1532:00AB` | 雷蛇 Basilisk V3 Pro 2.4G 接收器，[上游设备表及雷蛇原装接收器 ID](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/docs/devices.md) · [OpenRazer](https://github.com/openrazer/openrazer#supported-devices) |
+| `1532:027B` | 雷蛇 Pro Type Ultra 2.4G 接收器，[HaloBattery #196](https://github.com/HeyOkay/HaloBattery/issues/196) |
+| `1B1C:2B07` | 海盗船 K65 PLUS Wireless 2.4G 接收器，[HaloBattery #154](https://github.com/HeyOkay/HaloBattery/issues/154) |
+| `1E71:2101` | NZXT Lift Elite Wireless 2.4G 接收器，[HaloBattery #148](https://github.com/HeyOkay/HaloBattery/issues/148) |
+| `24AE:1413` | 雷柏 VT7 二代 2.4G 接收器，[HaloBattery #193](https://github.com/HeyOkay/HaloBattery/issues/193) |
+| `24AE:1924` | 雷柏 V700DIY-98 2.4G 接收器，[HaloBattery #193](https://github.com/HeyOkay/HaloBattery/issues/193) |
+| `260D:1074` | 达尔优 A950 2.4G 接收器，[HaloBattery 实机记录](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/providers/dareu.py#L1-L18) |
+| `2DC8:6012` | 八位堂 Ultimate 2 Wireless 2.4G 接收器（DInput），[HaloBattery #520（仅确认电量）](https://github.com/HeyOkay/HaloBattery/issues/520) |
+| `3434:D026` | Keychron Link-KM 2.4G 接收器，[HaloBattery #270（M6 实测）](https://github.com/HeyOkay/HaloBattery/issues/270) |
+| `3554:F5D5` | Compx 2.4G 鼠标接收器，[HaloBattery #183（Redragon M991，共用 ID）](https://github.com/HeyOkay/HaloBattery/issues/183) |
+| `3554:F5DC` | 骨伽 Revenger Pro 2.4G 接收器，[HaloBattery #354（原配接收器）](https://github.com/HeyOkay/HaloBattery/pull/354) |
+| `3554:F5DF` | 骨伽 Revenger Pro 4K 2.4G 接收器，[HaloBattery #354（4K 接收器）](https://github.com/HeyOkay/HaloBattery/pull/354) |
+| `3554:F5F7` | Scyrox 8K 2.4G 接收器，[HaloBattery #182](https://github.com/HeyOkay/HaloBattery/pull/182) |
+| `373B:108C` | ATK X1 系列 8K NearLink 接收器，[HaloBattery #279（X1 Ultimate 实测，共用 ID）](https://github.com/HeyOkay/HaloBattery/pull/279) |
+| `373B:1216` | ATK/VXE NearLink 鼠标接收器，[HaloBattery #350（NK NANO，共用 ID）](https://github.com/HeyOkay/HaloBattery/pull/350) |
+| `3770:0300` | Hitscan Hyperlight 8K 2.4G 接收器，[HaloBattery #158（8K 接收器）](https://github.com/HeyOkay/HaloBattery/pull/158) |
+
+## 1.4.1 补充的接收器
+
+新增迈从 V9 Turbo+ 的 USB 音频设备身份 `3837:600A`。上游在 2.4G 连接下从接口 0 的 `FF90:0001` 读到电量。更新电量增强组件后可从该接口采集，充电状态保持未知。同一套设备的 `3837:6008` 作为伴生接口保留在识别表外，避免显示两条设备记录。[HaloBattery 实测反馈](https://github.com/HeyOkay/HaloBattery/issues/193) · [接口探针结果](https://github.com/user-attachments/files/33004819/probe-output-20261003-225111.txt)
+
+## 1.5.0 补充的接收器
+
+| USB VID:PID | 设备与范围 |
+| --- | --- |
+| `24AE:1200` | 雷柏 VT9 Air，原机实测无线电量 94%。[实测反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7209848666) |
+| `3554:F503` | VGN 蜻蜓 F1 MOBA，原机实测无线电量 95%。[实测反馈](https://github.com/wushuai0802/myfinder-device-battery/issues/592) |
+| `373B:101B` | ATK/VXE 8K 接收器，共用名称。岛仔机主确认 2.4G 身份，配对型号和电量待复测。[设备反馈](https://github.com/Renly1994/xiaotang-daozai/issues/214) |
+| `391D:1A01` | VGN 蜻蜓 3 SE，原机确认 2.4G 身份，电量待实测。[设备反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7196713866) |
+
+## 1.5.1 补充的接收器
+
+新增 9 个 2.4G 接收器 ID，合计 190 个。两款雷蛇接收器已有电量增强 1.19.2 的读取支持，启用电量增强后可用原机复测。其余新增条目用于接收器识别。
+
+| USB VID:PID | 设备与反馈 |
+| --- | --- |
+| `1532:007B` | [雷蛇毒蝰终极版](https://github.com/Renly1994/xiaotang-daozai/issues/392) |
+| `1532:0083` | [雷蛇 Basilisk X HyperSpeed](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7242337437) |
+| `320F:706E` | [HECATE G3M Pro](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7237966539) |
+| `3554:FB3E` | [VGN 蜻蜓 F2 Pro Max](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7239415057) |
+| `362D:D107` | [京东京造 M5](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7237284445) |
+| `3837:1014` | [迈从 K7 V2 Ultra+](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7238521196) |
+| `3837:1015`、`3837:6013` | [迈从 K87 V3、迈从 R9](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7251705423) |
+| `391D:2A0A` | [VGN V98 Pro V4 8K](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7242377478) |
+
+## 1.5.2 补充的接收器
+
+新增怒喵 Infinity.100 和 AJAZZ AJ159 APEX 共用的 `3151:5007` 2.4G 接收器，合计 191 个 ID。怒喵的电量读法需要电量增强 1.19.3，充电状态保持未知。[岛仔反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7253304543) · [接收器记录](https://github.com/HeyOkay/HaloBattery/issues/72) · [Infinity.100 实机回包](https://github.com/TheMasterDingo/aminf-cli/blob/main/tests/fixtures/100-dongle.json)
+
+## 1.5.3 补充的接收器
+
+- `0C45:FEFC` 为狼蛛 F87 Pro V2 超神版 8K 接收器。`093A:522C` 已由因科特 G24 用户确认，也用于 Wraith W1 系列，使用通用名称。两项新增后共 193 个 ID。 [岛仔反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7256459304) · [Wraith W1 接收器记录](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/providers/wraith.py)
+- `41E4:2004` 显示为迈从 G98 Pro / G98 V2 共用接收器。G98 V2 的 2.4G 电量读取由电量增强组件提供。 [G98 V2 实机回包](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7254413886)
+
+## 1.5.4 补充的接收器
+
+新增 5 个 ID，共 198 个 ID。
+
+| USB VID:PID | 设备及来源 |
+| --- | --- |
+| `19F5:8F01` | NuPhy WH80，[岛仔 #406](https://github.com/Renly1994/xiaotang-daozai/issues/406) · [FerrisPulse 设备实现](https://github.com/Ferris-echo/FerrisPulse/blob/main/src/Hardware/NuphyDeviceHelper.cs) |
+| `391D:1A21`、`391D:1A23`、`391D:1A31` | VGN 蜻蜓 3 Turbo+、F1 V5 Turbo+、F2 Turbo+，[VGN V HUB 设备表](https://drive.vgnlab.com.cn/assets/index-zyg6Py1A.js) |
+| `04A5:800A` | 卓威 DW 系列共用接收器，[设备协议记录](https://github.com/HeyOkay/HaloBattery/blob/v1.18.0/providers/zowie.py) |
+
+## 1.5.5 补充的接收器
+
+新增共用键盘接收器 `25A7:2420`，合计 199 个 ID。腹灵三模驱动将此 ID 映射到 K220，公开实测显示 Akko 3084B Plus 的 2.4G 接收器也使用此 ID，因此列表采用通用名称。岛仔 #267 中的 FL980 仍需核对具体版本和接收器 ID。 [腹灵三模驱动](https://www.flesports.cn/index.php/home/support/) · [Akko 接收器实测](https://www.abclinuxu.cz/hardware/vstupni-zarizeni/klavesnice/akko-3084b-plus) · [岛仔用户反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7253890867)
 
 ## 真机复测与反馈
 

@@ -1,0 +1,91 @@
+{
+  "id": "ljl.search-hub",
+  "name": "聚合搜索",
+  "author": "LJL",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "settings",
+    "timer",
+    "storage"
+  ],
+  "refreshSeconds": 600,
+  "dataVersion": 1,
+  "permissions": {},
+  "network": {
+    "hosts": [
+      "cn.bing.com",
+      "www.google.com",
+      "www.baidu.com",
+      "search.bilibili.com"
+    ]
+  },
+  "navigationIcon": {
+    "path": "M10.5 4.5c3.3 0 6 2.7 6 6c0 3.3-2.7 6-6 6c-3.3 0-6-2.7-6-6c0-3.3 2.7-6 6-6M15 15l5 5",
+    "background": "#4C7BD9"
+  },
+  "settings": [
+    {
+      "key": "title",
+      "label": "面板标题",
+      "type": "text",
+      "default": "聚合搜索"
+    },
+    {
+      "key": "bing",
+      "label": "必应",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "google",
+      "label": "谷歌",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "baidu",
+      "label": "百度",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "bilibili",
+      "label": "哔哩哔哩",
+      "type": "switch",
+      "default": "true"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "canvasFields": [
+      {
+        "key": "q",
+        "rect": [
+          20,
+          8,
+          279,
+          24
+        ],
+        "placeholder": "输入关键词后点提交",
+        "action": "search"
+      }
+    ],
+    "style": {
+      "accent": "#4C7BD9",
+      "density": "comfortable",
+      "surface": "card"
+    }
+  }
+}
