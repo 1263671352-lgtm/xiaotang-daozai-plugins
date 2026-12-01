@@ -3,12 +3,16 @@
   "name": "力扣速记卡",
   "titleAccent": "速记卡",
   "author": "Resin",
-  "version": "0.1.24",
+  "version": "0.1.26",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
   "cover": "cover.png",
   "owner": "status",
+  "navigationIcon": {
+    "path": "M15 3.5L6 12.5Q3.5 15 6 17.5L8 19.5Q10.5 22 13 19.5L16 16.5 M6 12.5L8 10.5Q10.5 8 13 10.5L16 13.5 M11 14.5H21",
+    "background": "#9A5B00"
+  },
   "capabilities": [
     "status.page",
     "action",

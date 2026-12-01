@@ -40,6 +40,8 @@ const FOOTER_H = 24;
 const FOOTER_Y = HEIGHT - PAD - FOOTER_H;
 const BODY_TOP = PANEL_TOP + PAD;
 const BODY_BOTTOM = FOOTER_Y - 8;
+const SCROLL_TEXT_BAND = 48;
+const SCROLL_TEXT_MARGIN = 18;
 const PROBLEM_URL = /^https:\/\/(leetcode\.cn|leetcode\.com)\/problems\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/description)?\/?(?:[?#].*)?$/i;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const THEME = {
@@ -152,7 +154,11 @@ function titleFor(question) {
 }
 
 function wrap(text, maxWidth, size) {
-    const widthOf = char => char.codePointAt(0) < 128 ? size * 0.62 : size;
+    // 画布按像素对每个字的宽度取整，换行时为全角字和较宽的拉丁字留出余量。
+    const widthOf = char => {
+        if (char.codePointAt(0) >= 128) return size * 1.08;
+        return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
+    };
     return text.split("\n").flatMap(line => {
         const lines = [];
         let current = "";
@@ -407,7 +413,7 @@ function sidebar(nodes, state, context) {
 }
 
 function boundedNode(node) {
-    const key = node.at ? "at" : node.rect ? "rect" : node.circle ? "circle" : null;
+    const key = node.at ? "at" : node.rect ? "rect" : node.circle ? "circle" : node.translate ? "translate" : null;
     if (!key) return node;
     const y = node[key][1];
     if (y <= 1500) return node;
@@ -421,6 +427,32 @@ function boundedNode(node) {
     return group;
 }
 
+function scrollContent(content, x, width) {
+    const nodes = [];
+    let band = null;
+    for (const node of content) {
+        if (!node.at) {
+            band = null;
+            nodes.push(boundedNode(node));
+            continue;
+        }
+        const [textX, textY] = node.at;
+        const top = Math.floor(textY / SCROLL_TEXT_BAND) * SCROLL_TEXT_BAND;
+        if (band?.top !== top) {
+            const group = [];
+            band = {top, group};
+            // 让宿主在排版之前跳过离屏文字，留出字形高度防止裁掉字的边缘。
+            nodes.push(boundedNode({
+                translate: [0, top],
+                clip: [x, -SCROLL_TEXT_MARGIN, width, SCROLL_TEXT_BAND + SCROLL_TEXT_MARGIN * 2],
+                group
+            }));
+        }
+        band.group.push({...node, at: [textX, textY - top]});
+    }
+    return nodes;
+}
+
 function body(nodes, content, end, scrollId, x = CONTENT_X, width = CONTENT_W, top = BODY_TOP) {
     const height = BODY_BOTTOM - top;
     if (end > top + height) {
@@ -428,7 +460,7 @@ function body(nodes, content, end, scrollId, x = CONTENT_X, width = CONTENT_W, t
             id: scrollId,
             clip: [x, top, width, height],
             scroll: {axis: "y", content: end - top + 4},
-            group: content.map(boundedNode)
+            group: scrollContent(content, x, width)
         });
     } else {
         nodes.push(...content);
@@ -482,7 +514,7 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
     const reqText = question.description ?? question.prompt ?? "";
     if (reqText) {
         content.push(label("要求：", CONTENT_X, y, {size: 10, weight: 700, fill: COLOR.text}));
-        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
+        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31 - 4, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
     }
     for (const [key, value] of [
         ["输入", question.input], ["输出", question.output],
@@ -757,7 +789,7 @@ function editBody(nodes, state, question, form, alert) {
             id: "edit-preview",
             clip: [previewX + 2, 50, previewW - 4, 180],
             ...(endY > 230 ? {scroll: {axis: "y", content: endY - 50 + 6}} : {}),
-            group: previewContent.map(boundedNode)
+            group: scrollContent(previewContent, previewX + 2, previewW - 4)
         });
     } else {
         nodes.push(label("支持 Markdown 与 ```" + (state.defaultLanguage || "python"), previewX + 8, 68, {
