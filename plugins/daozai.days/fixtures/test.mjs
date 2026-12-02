@@ -378,3 +378,18 @@ test("脚本兼容标准版分组数据和按名称关联的重复配置", () =>
         day_options_2: JSON.stringify([{name: "旧约定", yearly: "true", pinned_text: "{名称} {天数}"}])};
     assert.equal(caption(plugin.refresh({...current, settings})), "旧约定 7");
 });
+
+test("农历生日卡片明确写出对应公历，过完生日显示下一年", () => {
+    const texts = nodes => nodes.flatMap(node => node.group ? texts(node.group) : [node.text]);
+    for (const [today, expected] of [["2026-02-17", "2026.02.17"], ["2026-02-18", "2027.02.06"]]) {
+        const fixture = {...customDay("2020-01-01", today, "农历1-1", "birthday"), data};
+        const rendered = plugin.refresh(fixture);
+        assert.ok(texts(tickets(rendered)).some(text => text?.includes("农历1-1 · 公历")));
+        const paper = rendered.canvas.nodes.find(node => node.id?.startsWith("paper-"));
+        assert.ok(texts([paper]).includes("农历1-1"));
+        assert.ok(texts([paper]).includes("公历 " + expected));
+    }
+    const ordinary = plugin.refresh({...customDay("2026-02-17", "2026-02-17", "每年", "birthday"), data});
+    const paper = ordinary.canvas.nodes.find(node => node.id?.startsWith("paper-"));
+    assert.ok(!texts([paper]).some(text => text?.startsWith("公历 ")));
+});

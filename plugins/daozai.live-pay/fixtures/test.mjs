@@ -184,3 +184,29 @@ assertPayday(engine.toCanvas(stateAt("short-month-payday", "2027-03-01T14:05:00"
 assert.equal(stateAt("short-month-payroll", "2027-02-27T14:05:00").shiftsPerCycle, 28);
 assert.equal(stateByName["short-month-payroll"].shiftsPerCycle, 31);
 assert.equal(stateByName["short-month-payroll"].daily, 1000);
+
+{
+    const api = runInNewContext(read("main.js") + "\n({computeState})");
+    const config = {...defaults, salary: "4400", days: "1,2,3,4,5,6", alternate_weeks: "true",
+        small_week_days: "1,2,3,4,5", big_week_anchor: "2026-12-30"};
+    const state = (when, overrides = {}) => api.computeState({settings: {...config, ...overrides}, storage: null,
+        now: Date.parse(when + "+08:00"), tz: {offset_minutes: 480}});
+    assert.equal(state("2026-12-26T10:00:00").phase, "day-off");
+    assert.equal(state("2027-01-02T10:00:00").phase, "working");
+    const small = state("2027-01-09T10:00:00");
+    assert.equal(small.phase, "day-off");
+    assert.equal(small.shiftsPerCycle, 24);
+    assert.equal(small.daily, 4400 / 24);
+    assert.equal(small.nextStart * 1000, Date.parse("2027-01-11T09:00:00+08:00"));
+    assert.equal(state("2027-01-09T10:00:00", {alternate_weeks: undefined}).phase, "working");
+    assert.equal(state("2027-01-09T10:00:00", {big_week_anchor: "2027-02-30"}).phase, "invalid");
+    assert.equal(state("2027-01-09T10:00:00", {days: "", small_week_days: ""}).phase, "invalid");
+    assert.equal(state("2027-01-09T10:00:00", {days: "", small_week_days: "6"}).phase, "working");
+    const overnight = state("2027-01-03T02:00:00", {start: "22:00", end: "06:00", breaks: "[]"});
+    assert.equal(overnight.phase, "working");
+    assert.equal(overnight.shiftDate, "2027-01-02");
+    const custom = {payroll_cycle: "custom", cycle_start: "16", cycle_end: "15"};
+    assert.equal(state("2027-01-14T10:00:00", custom).shiftsPerCycle, 25);
+    assert.equal(state("2027-01-16T10:00:00", custom).shiftsPerCycle, 24);
+    console.log("12 alternating-schedule assertions passed");
+}
