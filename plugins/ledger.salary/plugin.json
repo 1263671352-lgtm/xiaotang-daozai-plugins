@@ -1,0 +1,101 @@
+{
+  "id": "ledger.salary",
+  "name": "工资记账",
+  "titleAccent": "记账",
+  "author": "sujian159",
+  "version": "1.1.1",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "notice",
+    "storage",
+    "island.pinned",
+    "settings",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "base_salary",
+      "label": "基本工资（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "commission",
+      "label": "当月提成（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "today_input",
+      "label": "今日开支（改数字即覆盖当天总额）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 100000.0,
+      "step": 1.0,
+      "precision": 2
+    },
+    {
+      "key": "payday",
+      "label": "发薪日（每月几号）",
+      "type": "number",
+      "default": "15",
+      "min": 1.0,
+      "max": 31.0,
+      "step": 1.0,
+      "precision": 0
+    },
+    {
+      "key": "payday_mode",
+      "label": "发薪日显示口径",
+      "type": "choice",
+      "default": "next",
+      "choices": [
+        {
+          "label": "自动（过了就跳到下个月）",
+          "value": "next"
+        },
+        {
+          "label": "只看本月（过了显示已发薪几天）",
+          "value": "month"
+        }
+      ]
+    }
+  ],
+  "refreshSeconds": 300,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "density": "comfortable",
+      "accent": "#58D791",
+      "icon": "chart",
+      "surface": "card",
+      "emphasis": "normal"
+    }
+  },
+  "navigationIcon": {
+    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5",
+    "background": "#1D6B47"
+  }
+}
