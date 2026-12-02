@@ -724,15 +724,17 @@ function markdownLine(content, text, x, y, width, size = NOTE_FONT_SIZE, weight 
         function drawSegment() {
             if (!segment) return;
             const segmentX = x + offset;
-            if (span.code) {
-                content.push(panel([segmentX, y - size + 1, segmentWidth + 2 * padding, size + 2], COLOR.editor, {r: 2}));
-            }
-            if (segment.trim()) {
-                content.push(label(segment, segmentX + padding, y, {
+            const hasText = Boolean(segment.trim());
+            const boxPad = hasText ? padding : 0;
+            if (hasText) {
+                if (span.code) {
+                    content.push(panel([segmentX, y - size + 1, segmentWidth + 2 * boxPad, size + 2], COLOR.editor, {r: 2}));
+                }
+                content.push(label(segment, segmentX + boxPad, y, {
                     size, weight: span.weight, fill: span.code ? COLOR.code : COLOR.text
                 }));
             }
-            offset += segmentWidth + 2 * padding;
+            offset += segmentWidth + 2 * boxPad;
             segment = "";
             segmentWidth = 0;
         }
@@ -742,6 +744,7 @@ function markdownLine(content, text, x, y, width, size = NOTE_FONT_SIZE, weight 
                 drawSegment();
                 offset = 0;
                 y += lineHeight;
+                if (char === " ") continue;
             }
             segment += char;
             segmentWidth += advance;
