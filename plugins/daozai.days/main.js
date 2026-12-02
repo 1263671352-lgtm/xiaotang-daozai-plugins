@@ -305,12 +305,16 @@ function toPinned({ pinned }, supportsSideCanvas) {
     ] } };
 }
 
+function lunarCivilDate(day) {
+    return day.since && day.lunarYearly ? day.date : day.displayDate;
+}
+
 function dateColumn(day) {
     if (day.error) return day.error;
     if (day.lunar) {
         const next = day.since && day.lunarYearly;
-        const dayText = (next ? dateText(day.date) : day.dateLabel).slice(5).replace("-", ".");
-        return `${day.lunar} · ${next ? "下次 " : ""}${dayText}`;
+        const dayText = dateText(lunarCivilDate(day)).slice(5).replace("-", ".");
+        return `${day.lunar} · ${next ? "下次" : ""}公历 ${dayText}`;
     }
     let date = day.dateLabel.slice(5).replace("-", ".");
     if (day.payNote) return `${date} · ${day.payNote}`;
@@ -341,8 +345,13 @@ function sheet(day, dayNumber, retiring = false) {
             text(number, 73, 114, size, { weight: 900, align: "center", max_width: 132, fill: "#E8473B" }),
             text(word, 73, 138, 11, { weight: 700, align: "center", fill: "#6B6355" }),
             { line: [0, 158, 146, 158], dash: [3, 3], width: 1, stroke: "#D2CBBC" },
-            text((day.dateLabel || dateText(day.displayDate)).split("-").join("."), 10, 176, 10, { fill: "#6B6355" }),
-            text("周" + weekday(day.displayDate).slice(-1), 136, 176, 10, { align: "right", fill: "#6B6355" })
+            ...(!day.lunar ? [
+                text((day.dateLabel || dateText(day.displayDate)).split("-").join("."), 10, 176, 10, { fill: "#6B6355" }),
+                text("周" + weekday(day.displayDate).slice(-1), 136, 176, 10, { align: "right", fill: "#6B6355" })
+            ] : [
+                text(day.lunar, 10, 170, 9, { fill: "#6B6355" }),
+                text((day.since && day.lunarYearly ? "下次公历 " : "公历 ") + dateText(lunarCivilDate(day)).replaceAll("-", "."), 10, 181, 9, { fill: "#6B6355" })
+            ])
         );
         if (day.length) {
             nodes.push(text("放假 " + day.length + " 天", 138, 24, 9.5, { align: "right", max_width: 54, fill: "#FFFFFFDD" }));

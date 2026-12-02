@@ -2,7 +2,7 @@
   "id": "mixicecream.prism-wave",
   "name": "虹彩光浪",
   "author": "iceGC（@mixicecream）",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "runtime": "material",
   "entry": "material.wgsl",

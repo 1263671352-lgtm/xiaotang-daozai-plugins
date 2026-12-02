@@ -1,0 +1,62 @@
+{
+  "id": "liuh.world-clock",
+  "name": "时区速览",
+  "author": "六号玩家",
+  "version": "1.0.4",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": ["status.page", "status.canvas", "island.pinned", "settings", "storage", "timer", "action"],
+  "dataVersion": 1,
+  "permissions": {},
+  "timezones": true,
+  "navigationIcon": {
+    "path": "M12 3C7 3 3 7 3 12C3 17 7 21 12 21C17 21 21 17 21 12C21 7 17 3 12 3Z M12 6V12L16 14",
+    "background": "#386AB5"
+  },
+  "statusLayout": {
+    "components": [{"type": "canvas"}],
+    "style": {"icon": "clock", "surface": "plain"}
+  },
+  "settings": [
+    {
+      "key": "cities",
+      "label": "地区列表（城市、国家／地区、时区）",
+      "type": "list",
+      "default": "[{\"name\":\"北京\",\"zone\":\"Asia/Shanghai\"},{\"name\":\"伦敦\",\"zone\":\"Europe/London\"},{\"name\":\"纽约\",\"zone\":\"America/New_York\"},{\"name\":\"东京\",\"zone\":\"Asia/Tokyo\"}]",
+      "maxItems": 10,
+      "item": [
+        {"key": "name", "label": "显示名称", "type": "text", "default": "时区默认名"},
+        {"key": "zone", "label": "时区（按城市、国家或 IANA 名称搜索）", "type": "timezone", "default": "Asia/Shanghai"}
+      ]
+    },
+    {
+      "key": "pinned_mode", "label": "岛上常驻地区", "type": "choice", "default": "selected",
+      "choices": [{"value": "selected", "label": "页面点击选中的地区（默认北京）"}, {"value": "first", "label": "固定列表第一项"}]
+    },
+    {"key": "pinned_name", "label": "常驻时间旁显示地区名", "type": "switch", "default": "true"},
+    {
+      "key": "reference_mode", "label": "时差与日期的对比基准（默认中国时间）", "type": "choice", "default": "Asia/Shanghai",
+      "choices": [
+        {"value": "Asia/Shanghai", "label": "中国时间"},
+        {"value": "local", "label": "本机时间"},
+        {"value": "custom", "label": "自定义"}
+      ]
+    },
+    {"key": "reference_zone", "label": "自定义基准时区（仅选自定义时生效，可搜索城市或国家）", "type": "timezone", "default": "Asia/Shanghai"},
+    {
+      "key": "time_format", "label": "时间格式", "type": "choice", "default": "24",
+      "choices": [{"value": "24", "label": "24 小时制"}, {"value": "12", "label": "12 小时制（AM / PM）"}]
+    },
+    {"key": "show_date", "label": "显示日期、星期与跨日关系", "type": "switch", "default": "true"},
+    {"key": "show_utc", "label": "显示 UTC 偏移", "type": "switch", "default": "true"},
+    {"key": "show_difference", "label": "显示相对基准的时差", "type": "switch", "default": "true"},
+    {"key": "show_work", "label": "显示当地工作时段（不含公共假期）", "type": "switch", "default": "true"},
+    {"key": "work_start", "label": "当地工作开始时间（24小时制，如 09:00）", "type": "text", "default": "09:00"},
+    {"key": "work_end", "label": "当地工作结束时间（24小时制，如 18:00；可跨午夜）", "type": "text", "default": "18:00"},
+    {"key": "workdays", "label": "工作星期（按各地区当地日期判断）", "type": "weekdays", "default": "1,2,3,4,5"}
+  ],
+  "refreshSeconds": 60
+}

@@ -4,6 +4,7 @@
 
 const ROW_H = 48;
 const LIST_TOP = 10;
+const MAX_SLOTS = 3;
 
 function num(value) {
     if (value === null || value === undefined) return NaN;
@@ -64,25 +65,90 @@ function parseQuote(source, code) {
 }
 
 const CODE_RE = /^(sh|sz|bj)\d{6}$/;
+const PLACEHOLDER = "输入股票代码";
 
+// 持仓列表（结构化数据）内的代码：去首尾空格并转小写后归一，仅用于和代码框匹配持仓。
 function normalizeCode(raw) {
-    const code = String(raw || "").trim().toLowerCase();
-    return CODE_RE.test(code) ? code : "";
+    const s = String(raw || "").trim().toLowerCase();
+    return CODE_RE.test(s) ? s : "";
 }
 
-function pickSlot(settings, storage, sources, index) {
-    const code = normalizeCode(settings[`code${index}`]);
-    if (!code) return null;
+// 进取价 URL 的标量输入（代码框、旧版 code1..3）：宿主按输入原文发请求，
+// 无法在请求前归一化，因此必须按原文严格校验——不去首尾空格、不转小写，
+// 前缀只认小写 sh/sz/bj + 6 位数字；其余一律判无效，由状态页提示正确格式。
+function strictCode(raw) {
+    const s = String(raw ?? "");
+    return CODE_RE.test(s) ? s : "";
+}
 
-    const cost = num(settings[`cost${index}`]);
-    const shares = num(settings[`shares${index}`]);
-    const live = parseQuote(sources?.[`s${index}`], code);
+// 输入是否未填写：空串或默认占位提示文字。
+function isBlankInput(raw) {
+    const s = String(raw || "").trim();
+    return s === "" || s === PLACEHOLDER;
+}
+
+// 拆分代码：仅接受英文逗号分隔，每段必须为小写前缀+6 位且段内不带空格。
+// invalid 收集未通过校验的非空片段（保留原文），用于在状态页提示格式问题；
+// 不再按中文逗号、顿号、空格拆分，也不给纯数字、大写前缀补前缀——这类输入在
+// 取价 URL 里同样不被行情接口识别。
+function parseCodes(raw) {
+    const codes = [];
+    const invalid = [];
+    if (isBlankInput(raw)) return { codes, invalid };
+    for (const part of String(raw).split(",")) {
+        if (part === "") continue;
+        const code = strictCode(part);
+        if (code) {
+            if (!codes.includes(code) && codes.length < MAX_SLOTS) codes.push(code);
+        } else {
+            invalid.push(part);
+        }
+    }
+    return { codes, invalid };
+}
+
+// 解析持仓列表（清单 list 保存为 JSON 数组字符串）。
+function readPositions(raw) {
+    let rows = [];
+    if (Array.isArray(raw)) rows = raw;
+    else if (typeof raw === "string" && raw.trim()) {
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) rows = parsed;
+        } catch {
+            rows = [];
+        }
+    }
+    return rows.slice(0, MAX_SLOTS).map(row => ({
+        code: normalizeCode(row && row.code),
+        cost: num(row && row.cost),
+        shares: num(row && row.shares)
+    }));
+}
+
+// 兼容旧版平铺设置：新字段为空时，从 code1..3、cost1..3、shares1..3 迁移。
+// 旧 code1..3 同样会拼进取价 URL，按原文严格校验。
+function legacySlots(settings) {
+    const slots = [];
+    for (let i = 1; i <= MAX_SLOTS; i++) {
+        const code = strictCode(settings[`code${i}`]);
+        if (code) slots.push({ code, cost: settings[`cost${i}`], shares: settings[`shares${i}`] });
+    }
+    return slots;
+}
+
+function pickSlot(code, position, sources, storage) {
+    const cost = num(position && position.cost);
+    const shares = num(position && position.shares);
+    const live = parseQuote(sources?.quotes, code);
     const cached = live ? null : storage?.quotes?.[code] ?? null;
     const quote = live ?? cached;
-    if (!quote) return { code, missing: true };
 
     const costValid = Number.isFinite(cost) && cost > 0;
     const sharesValid = Number.isFinite(shares) && shares > 0;
+    if (!quote) {
+        return { code, missing: true, cost: costValid ? cost : 0, shares: sharesValid ? shares : 0, profit: null };
+    }
     const profit = costValid && sharesValid ? (quote.price - cost) * shares : null;
     return {
         code,
@@ -93,6 +159,7 @@ function pickSlot(settings, storage, sources, index) {
     };
 }
 
+// 红涨绿跌（A 股习惯）；up_color=green 时对调。
 function palette(settings) {
     if (settings.up_color === "green") {
         return { up: "#58D791", down: "#FF6B6B" };
@@ -101,6 +168,7 @@ function palette(settings) {
 }
 
 function sideColor(quote, colors) {
+    if (quote.stale) return "$muted";
     if (quote.change > 0) return colors.up;
     if (quote.change < 0) return colors.down;
     return "$muted";
@@ -134,28 +202,88 @@ function text(value, x, y, size, options = {}) {
 }
 
 function buildItems(settings, storage, sources) {
-    return [1, 2, 3]
-        .map(index => pickSlot(settings, storage, sources, index))
-        .filter(Boolean);
+    const legacy = legacySlots(settings);
+    const parsed = parseCodes(settings.codes);
+    const positions = readPositions(settings.positions);
+
+    // 接管标记（存入私有 storage，跨刷新保留）：用户一旦在新代码框填入合规代码，
+    // 即视为已切换到新配置；此后即使清空新代码框，也不再回退旧版 code1..3，
+    // 避免旧股票在被清空后又自动出现。脚本无法把旧值回填进设置项，接管前旧槽位
+    // 仅作为升级过渡期的展示回退。
+    const tookOver = storage?.takenOver === true || parsed.codes.length > 0;
+
+    let codes = parsed.codes;
+    if (!codes.length && !tookOver) codes = legacy.map(s => s.code);
+
+    // 持仓按代码绑定：新持仓列表优先；旧版平铺持仓作为补充按代码保留，
+    // 直到用户在新列表里填写同代码持仓。未带代码的旧行不参与匹配。
+    const byCode = {};
+    for (const s of legacy) {
+        if (s.code) byCode[s.code] = s;
+    }
+    for (const p of positions) {
+        if (p.code) byCode[p.code] = p;
+    }
+
+    const items = codes.map((code) => {
+        const position = byCode[code] || {};
+        return pickSlot(code, position, sources, storage);
+    }).filter(Boolean);
+
+    // 新字段填了但没有任何合规代码（旧版回退也为空）：进入格式错误提示。
+    const filled = !isBlankInput(settings.codes) || (!tookOver && legacy.length > 0);
+    return { items, invalid: parsed.invalid, filled, tookOver };
 }
 
-function toCanvas(items, settings) {
+function refreshButton(y) {
+    return [
+        {
+            rect: [322, y, 65, 22], r: 6, fill: "$card",
+            hover: { fill: "$track" }, hit: { action: "refresh" }
+        },
+        text("刷新", 354.5, y + 15, 10, { align: "center", fill: "$muted" })
+    ];
+}
+
+function toCanvas(view, settings) {
     const colors = palette(settings);
     const nodes = [];
-    const ready = items.filter(item => !item.missing);
 
-    if (!ready.length) {
+    if (view.mode === "empty") {
         nodes.push(
             text("还没有可用的股票", 193, 82, 16, { align: "center", weight: 700, fill: "$text" }),
             text("在插件设置里填写股票代码，如 sh600519", 193, 106, 11, { align: "center", fill: "$muted" })
         );
+        nodes.push(...refreshButton(170));
+        return { height: 196, nodes };
+    }
+
+    if (view.mode === "invalid") {
+        nodes.push(
+            text("代码格式不正确", 193, 74, 16, { align: "center", weight: 700, fill: "$text" }),
+            text("应为 sh600519,sz000001：小写前缀 + 6 位数字", 193, 100, 11, { align: "center", fill: "$muted" }),
+            text("英文逗号分隔，代码间不要加空格，最多 3 只", 193, 120, 11, { align: "center", fill: "$muted" })
+        );
+        nodes.push(...refreshButton(170));
+        return { height: 196, nodes };
+    }
+
+    const items = view.items;
+    const ready = items.filter(item => !item.missing);
+
+    if (!ready.length) {
+        nodes.push(
+            text("行情暂不可用", 193, 82, 16, { align: "center", weight: 700, fill: "$text" }),
+            text("检查网络后点击刷新，或稍后再试", 193, 106, 11, { align: "center", fill: "$muted" })
+        );
+        nodes.push(...refreshButton(170));
         return { height: 196, nodes };
     }
 
     ready.forEach((item, i) => {
         const y = LIST_TOP + i * ROW_H;
         const q = item.quote;
-        const color = q.stale ? "$muted" : sideColor(q, colors);
+        const color = sideColor(q, colors);
         const stamp = stampTime(q.stamp);
         const subLine = q.stale ? (stamp ? `上次报价 ${stamp}` : "上次报价") : q.code.toUpperCase();
 
@@ -188,13 +316,12 @@ function toCanvas(items, settings) {
     });
 
     const height = Math.max(96, LIST_TOP + ready.length * ROW_H + 22);
-    nodes.push(
-        {
-            rect: [322, height - 26, 65, 22], r: 6, fill: "$card",
-            hover: { fill: "$track" }, hit: { action: "refresh" }
-        },
-        text("刷新", 354.5, height - 11, 10, { align: "center", fill: "$muted" })
-    );
+    if (view.invalid.length) {
+        nodes.push(text(`另有 ${view.invalid.length} 段代码格式不正确，已忽略`, 12, height - 11, 9, {
+            fill: "$muted", max_width: 240
+        }));
+    }
+    nodes.push(...refreshButton(height - 26));
     return { height, nodes };
 }
 
@@ -202,10 +329,10 @@ function toPinned(first, settings) {
     if (!first || first.missing || !first.quote) return null;
     const q = first.quote;
     const colors = palette(settings);
+    const color = sideColor(q, colors);
     const name = visible(q.name, 6);
     const price = q.price.toFixed(2);
     const percent = `${sign(q.percent)}${q.percent.toFixed(2)}%`;
-    const color = q.stale ? "$muted" : sideColor(q, colors);
 
     let x = 0;
     const nameWidth = textWidth(name, 11);
@@ -234,7 +361,8 @@ function refresh(input) {
     const sources = input.sources || {};
     const storage = input.storage || {};
 
-    const items = buildItems(settings, storage, sources);
+    const view = buildItems(settings, storage, sources);
+    const items = view.items;
     // 先沿用旧缓存：本轮离线或缺失的股票保留上次报价，有新报价再覆盖。
     const quotes = { ...(storage.quotes || {}) };
     for (const item of items) {
@@ -245,15 +373,31 @@ function refresh(input) {
     }
 
     const readyCount = items.filter(item => item.quote).length;
-    const status = readyCount
-        ? { state: "succeeded", label: "自选股盯盘", summary: `${readyCount} 只行情` }
-        : { state: "offline", label: "行情暂不可用" };
+    let mode, status;
+    if (!items.length) {
+        if (!view.filled) {
+            mode = "empty";
+            status = { state: "idle", label: "自选股盯盘", summary: "填写股票代码" };
+        } else {
+            // 宿主状态枚举仅 running/paused/succeeded/error/offline/idle，没有 invalid；
+            // 格式错误属于待用户修正，归为 idle，具体格式提示由画布 invalid 分支承载。
+            mode = "invalid";
+            status = { state: "idle", label: "自选股盯盘", summary: "代码格式不正确" };
+        }
+    } else if (readyCount) {
+        mode = "list";
+        status = { state: "succeeded", label: "自选股盯盘", summary: `${readyCount} 只行情` };
+    } else {
+        mode = "list";
+        status = { state: "offline", label: "行情暂不可用" };
+    }
+    view.mode = mode;
 
     return {
         status,
-        canvas: toCanvas(items, settings),
+        canvas: toCanvas(view, settings),
         pinned: toPinned(items[0], settings),
-        storage: { quotes }
+        storage: { quotes, takenOver: view.tookOver }
     };
 }
 

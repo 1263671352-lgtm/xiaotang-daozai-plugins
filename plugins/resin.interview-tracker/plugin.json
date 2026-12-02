@@ -1,0 +1,121 @@
+{
+  "id": "resin.interview-tracker",
+  "name": "面试进度本",
+  "titleAccent": "进度本",
+  "author": "Resin",
+  "version": "1.0.4",
+  "api": 1,
+  "runtime": "js",
+  "refreshSeconds": 60,
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "navigationIcon": {
+    "path": "M6 4.5H18Q19.5 4.5 19.5 6V18Q19.5 19.5 18 19.5H6Q4.5 19.5 4.5 18V6Q4.5 4.5 6 4.5Z M8 9H16 M8 12.5H14 M8 16H12",
+    "background": "#D97724"
+  },
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "storage",
+    "settings",
+    "timer",
+    "island.pinned",
+    "notice"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "data": [
+    "presets.json"
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      },
+      {
+        "type": "alert"
+      },
+      {
+        "type": "actions"
+      }
+    ],
+    "canvasFields": [
+      {
+        "key": "f1",
+        "rect": [
+          16,
+          70,
+          355,
+          30
+        ],
+        "action": "next-step"
+      },
+      {
+        "key": "f2",
+        "rect": [
+          16,
+          150,
+          355,
+          64
+        ],
+        "action": "next-step"
+      },
+      {
+        "key": "note",
+        "rect": [
+          16,
+          56,
+          355,
+          156
+        ],
+        "action": "save-note"
+      }
+    ],
+    "style": {
+      "accent": "#D97724",
+      "surface": "plain"
+    }
+  },
+  "settings": [
+    {
+      "key": "remind_minutes",
+      "label": "面试前提醒（分钟）",
+      "type": "number",
+      "default": "15",
+      "min": 5,
+      "max": 120,
+      "step": 5
+    },
+    {
+      "key": "stale_days",
+      "label": "静默提醒天数",
+      "type": "number",
+      "default": "7",
+      "min": 1,
+      "max": 30,
+      "step": 1
+    },
+    {
+      "key": "pinned_mode",
+      "label": "岛上常驻显示",
+      "type": "choice",
+      "default": "next",
+      "choices": [
+        {
+          "value": "next",
+          "label": "下一场面试倒计时"
+        },
+        {
+          "value": "summary",
+          "label": "推进中数量统计"
+        },
+        {
+          "value": "off",
+          "label": "关闭常驻"
+        }
+      ]
+    }
+  ]
+}

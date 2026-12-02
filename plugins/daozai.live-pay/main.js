@@ -16,7 +16,29 @@ function calendarDay(year, month, day) {
     return Date.UTC(year, month, Math.min(day, last)) / 1000;
 }
 
-function workdaysInCycle(day, workdays, settings) {
+function scheduleFor(settings) {
+    const readDays = value => (value || "").split(",").map(Number)
+        .filter(day => Number.isInteger(day) && day >= 1 && day <= 7);
+    const big = readDays(settings.days);
+    if (settings.alternate_weeks !== "true") {
+        return big.length ? { includes: day => big.includes(weekday(day)) } : { error: "请在插件设置中选择工作日" };
+    }
+    const small = readDays(settings.small_week_days);
+    if (!big.length && !small.length) return { error: "请至少为大周或小周选择一个工作日" };
+    const value = settings.big_week_anchor ?? "";
+    const date = Date.parse(value);
+    if (!Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== value) {
+        return { error: "请选择一个大周基准日期" };
+    }
+    const anchor = date / 1000;
+    const monday = anchor - (weekday(anchor) - 1) * DAY;
+    return { includes: day => {
+        const week = Math.floor((day - monday) / (7 * DAY));
+        return (week % 2 === 0 ? big : small).includes(weekday(day));
+    } };
+}
+
+function workdaysInCycle(day, schedule, settings) {
     const date = new Date(day * 1000);
     const year = date.getUTCFullYear();
     let month = date.getUTCMonth();
@@ -32,7 +54,7 @@ function workdaysInCycle(day, workdays, settings) {
 
     let count = 0;
     for (let cursor = first; cursor <= last; cursor += DAY) {
-        if (workdays.includes(weekday(cursor))) count++;
+        if (schedule.includes(cursor)) count++;
     }
     return count;
 }
@@ -95,13 +117,13 @@ function computeState({settings, storage, now, tz}) {
     const payable = paidSeconds(start, end, unpaid);
     if (payable <= 0) return {...common, phase: "invalid", summary: "每个班次至少需要一段计薪时间"};
 
-    const workdays = settings.days ? settings.days.split(",").map(Number) : [];
-    if (workdays.length === 0) return {...common, phase: "invalid", summary: "请在插件设置中选择工作日"};
+    const schedule = scheduleFor(settings);
+    if (schedule.error) return {...common, phase: "invalid", summary: schedule.error};
 
     // 跨午夜的班次按上班日确定计薪周期。
     const wallSeconds = seconds + offset - today;
-    const todayWorks = workdays.includes(weekday(today));
-    const yesterdayWorks = workdays.includes(weekday(today - DAY));
+    const todayWorks = schedule.includes(today);
+    const yesterdayWorks = schedule.includes(today - DAY);
     const priorShift = end >= DAY && yesterdayWorks && (!todayWorks || wallSeconds < start);
     const shiftDay = priorShift ? today - DAY : today;
     const shiftOrigin = shiftDay - offset;
@@ -115,12 +137,12 @@ function computeState({settings, storage, now, tz}) {
         : active ? "working" : done ? "done" : todayWorks ? "before" : "day-off";
 
     let upcoming = 0;
-    while (!workdays.includes(weekday(today + upcoming * DAY)) ||
+    while (!schedule.includes(today + upcoming * DAY) ||
         today + upcoming * DAY + start <= seconds + offset) {
         upcoming++;
     }
     const nextStart = today + upcoming * DAY + start - offset;
-    const shiftsPerCycle = workdaysInCycle(shiftDay, workdays, settings);
+    const shiftsPerCycle = workdaysInCycle(shiftDay, schedule, settings);
     const daily = shiftsPerCycle ? salary / shiftsPerCycle : 0;
     const rate = daily / payable;
     const earned = scheduled ? (done ? daily : rate * paidSeconds(start, elapsed, unpaid)) : 0;

@@ -1,0 +1,108 @@
+{
+  "id": "hasen.doitlater",
+  "name": "先记后办",
+  "titleAccent": "后办",
+  "author": "hasen",
+  "version": "3.1.2",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "settings",
+    "storage",
+    "timer",
+    "action",
+    "notice",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "focus_minutes",
+      "label": "主任务专注时长",
+      "type": "number",
+      "default": "25",
+      "min": 1,
+      "max": 180,
+      "step": 1,
+      "unit": "分钟"
+    },
+    {
+      "key": "side_minutes",
+      "label": "小事处理时长",
+      "type": "number",
+      "default": "10",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "unit": "分钟"
+    },
+    {
+      "key": "rest_minutes",
+      "label": "休息时长",
+      "type": "number",
+      "default": "5",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "unit": "分钟"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "canvasFields": [
+      {
+        "placeholder": "写下当前要做的事",
+        "action": "submit-main",
+        "rect": [
+          8,
+          52,
+          127,
+          26
+        ],
+        "key": "main"
+      },
+      {
+        "placeholder": "写下来，稍后再做",
+        "action": "submit-capture",
+        "rect": [
+          154,
+          52,
+          174,
+          26
+        ],
+        "key": "capture"
+      },
+      {
+        "placeholder": "写下完整的想法…",
+        "action": "save-edit",
+        "rect": [
+          154,
+          52,
+          226,
+          104
+        ],
+        "key": "edit"
+      }
+    ],
+    "style": {
+      "accent": "#F23046",
+      "density": "compact",
+      "surface": "plain"
+    }
+  },
+  "navigationIcon": {
+    "path": "M5 4 H19 V20 H5 Z M8 9 L10 11 L15 6 M8 15 H16",
+    "background": "#F23046"
+  },
+  "refreshSeconds": 60
+}
