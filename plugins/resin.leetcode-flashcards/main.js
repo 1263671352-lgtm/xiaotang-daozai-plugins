@@ -40,6 +40,7 @@ const FOOTER_H = 24;
 const FOOTER_Y = HEIGHT - PAD - FOOTER_H;
 const BODY_TOP = PANEL_TOP + PAD;
 const BODY_BOTTOM = FOOTER_Y - 8;
+const NOTE_FONT_SIZE = 12;
 const SCROLL_TEXT_BAND = 48;
 const SCROLL_TEXT_MARGIN = 18;
 const PROBLEM_URL = /^https:\/\/(leetcode\.cn|leetcode\.com)\/problems\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/description)?\/?(?:[?#].*)?$/i;
@@ -153,18 +154,19 @@ function titleFor(question) {
     return question.number ? question.number + ". " + question.title : question.title;
 }
 
-function wrap(text, maxWidth, size) {
+function textAdvance(char, size) {
     // 画布按像素对每个字的宽度取整，换行时为全角字和较宽的拉丁字留出余量。
-    const widthOf = char => {
-        if (char.codePointAt(0) >= 128) return size * 1.08;
-        return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
-    };
+    if (char.codePointAt(0) >= 128) return size * 1.08;
+    return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
+}
+
+function wrap(text, maxWidth, size) {
     return text.split("\n").flatMap(line => {
         const lines = [];
         let current = "";
         let width = 0;
         for (const char of line) {
-            const nextWidth = widthOf(char);
+            const nextWidth = textAdvance(char, size);
             if (current && width + nextWidth > maxWidth) {
                 lines.push(current);
                 current = "";
@@ -686,6 +688,72 @@ function noteToMarkdown(note) {
     return parts.join("\n\n");
 }
 
+const MARKDOWN_INLINE = new RegExp([
+    /\\(?<escaped>[\\`*_[\]{}()#+.!>~-])/.source,
+    /(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\k<ticks>(?!`)/.source,
+    /(?<!\*)(?<stars>\*{1,3})(?![\s*])(?<starText>.+?)(?<![\s\\])\k<stars>(?!\*)/.source,
+    /(?<!\w)(?<underscores>_{1,3})(?![\s_])(?<underscoreText>.+?)(?<![\s\\])\k<underscores>(?!\w)/.source
+].join("|"), "g");
+
+function markdownSpans(text, weight) {
+    const spans = [];
+    let end = 0;
+    for (const match of text.matchAll(MARKDOWN_INLINE)) {
+        if (match.index > end) spans.push({text: text.slice(end, match.index), weight});
+        const {escaped, code, stars, underscores, starText, underscoreText} = match.groups;
+        const emphasis = stars ?? underscores;
+        if (emphasis) {
+            const emphasisWeight = emphasis.length > 1 ? 700 : 600;
+            spans.push(...markdownSpans(starText ?? underscoreText, Math.max(weight, emphasisWeight)));
+        } else {
+            spans.push({text: escaped ?? code, weight, code: code !== undefined});
+        }
+        end = match.index + match[0].length;
+    }
+    if (end < text.length) spans.push({text: text.slice(end), weight});
+    return spans;
+}
+
+function markdownLine(content, text, x, y, width, size = NOTE_FONT_SIZE, weight = 400) {
+    const lineHeight = size + 5;
+    let offset = 0;
+    for (const span of markdownSpans(text, weight)) {
+        const padding = span.code ? 2 : 0;
+        let segment = "";
+        let segmentWidth = 0;
+        function drawSegment() {
+            if (!segment) return;
+            const segmentX = x + offset;
+            const hasText = Boolean(segment.trim());
+            const boxPad = hasText ? padding : 0;
+            if (hasText) {
+                if (span.code) {
+                    content.push(panel([segmentX, y - size + 1, segmentWidth + 2 * boxPad, size + 2], COLOR.editor, {r: 2}));
+                }
+                content.push(label(segment, segmentX + boxPad, y, {
+                    size, weight: span.weight, fill: span.code ? COLOR.code : COLOR.text
+                }));
+            }
+            offset += segmentWidth + 2 * boxPad;
+            segment = "";
+            segmentWidth = 0;
+        }
+        for (const char of span.text) {
+            const advance = char === " " ? size * 0.4 : textAdvance(char, size);
+            if (offset + segmentWidth > 0 && offset + segmentWidth + advance + 2 * padding > width) {
+                drawSegment();
+                offset = 0;
+                y += lineHeight;
+                if (char === " ") continue;
+            }
+            segment += char;
+            segmentWidth += advance;
+        }
+        drawSegment();
+    }
+    return y + lineHeight;
+}
+
 function renderMarkdown(content, markdown, x, startY, width, options = {}) {
     const allowCopy = options.allowCopy !== false;
     const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
@@ -693,14 +761,16 @@ function renderMarkdown(content, markdown, x, startY, width, options = {}) {
     let i = 0;
     while (i < lines.length) {
         const line = lines[i];
-        const fence = /^```\s*([a-zA-Z0-9_+-]*)\s*$/.exec(line);
+        const fence = /^ {0,3}(`{3,}|~{3,})[ \t]*([a-zA-Z0-9_+-]*)[ \t]*$/.exec(line);
         if (fence) {
-            const rawLang = (fence[1] || "").toLowerCase();
+            const marker = fence[1];
+            const closingFence = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*$`);
+            const rawLang = fence[2].toLowerCase();
             const alias = rawLang === "py" ? "python" : rawLang === "js" ? "javascript" : rawLang === "ts" ? "typescript" : rawLang === "c++" ? "cpp" : rawLang === "cs" ? "csharp" : rawLang;
             const lang = languageId(alias);
             const codeLines = [];
             i++;
-            while (i < lines.length && !/^```\s*$/.test(lines[i])) {
+            while (i < lines.length && !closingFence.test(lines[i])) {
                 codeLines.push(lines[i]);
                 i++;
             }
@@ -727,22 +797,39 @@ function renderMarkdown(content, markdown, x, startY, width, options = {}) {
             i++;
             continue;
         }
-        const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+        const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line);
         if (heading) {
             const level = heading[1].length;
-            const size = level === 1 ? 12.5 : level === 2 ? 11.5 : 10.5;
-            y = paragraph(content, heading[2].trim(), x, y, width, {size, weight: 700, lineHeight: size + 4}) + 2;
+            const size = Math.max(NOTE_FONT_SIZE, 17 - level);
+            const text = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
+            y = markdownLine(content, text, x, y, width, size, 700) + 2;
             i++;
             continue;
         }
-        const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
-        if (bullet) {
-            content.push({circle: [x + 3, y - 3.5, 1.6], fill: COLOR.accent});
-            y = paragraph(content, bullet[1], x + 9, y, width - 9, {size: 10, lineHeight: 14}) + 1;
+        // 中文输入法下键入的全角大于号或书名号，带空格时也用作引用开头。
+        const quote = /^ {0,3}(?:>[ \t]?|[＞》][ \t]+)(.*)$/.exec(line);
+        if (quote) {
+            const end = markdownLine(content, quote[1], x + 9, y, width - 9);
+            content.push(panel([x, y - NOTE_FONT_SIZE + 1, 2, end - y - 3], COLOR.accent, {r: 1}));
+            y = end + 2;
             i++;
             continue;
         }
-        y = paragraph(content, line, x, y, width, {size: 10, lineHeight: 14.5}) + 2;
+        const item = /^[ \t]*([-+*]|\d{1,9}[.)])[ \t]+(.+)$/.exec(line);
+        if (item) {
+            const marker = item[1];
+            const ordered = marker.length > 1;
+            const indent = ordered ? marker.length * textAdvance("0", NOTE_FONT_SIZE) + 4 : 11;
+            if (ordered) {
+                content.push(label(marker, x, y, {size: NOTE_FONT_SIZE, fill: COLOR.muted}));
+            } else {
+                content.push({circle: [x + 3, y - 4, 1.7], fill: COLOR.accent});
+            }
+            y = markdownLine(content, item[2], x + indent, y, width - indent) + 1;
+            i++;
+            continue;
+        }
+        y = markdownLine(content, line, x, y, width) + 2;
         i++;
     }
     return y;
@@ -755,7 +842,7 @@ function noteBody(nodes, question, note, index) {
     }));
     content.push(...button("题目要求", CONTENT_X + CONTENT_W - 64, BODY_TOP - 2, 64, "requirements", "neutral", {height: 20, size: 9.5}));
     const md = noteToMarkdown(note);
-    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 31, CONTENT_W);
+    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 34, CONTENT_W);
     body(nodes, content, y, "note-" + index);
     nodes.push(
         ...button("编辑思路", CONTENT_X, FOOTER_Y, 108, "edit", "primary"),
@@ -771,10 +858,12 @@ function formHeader(nodes, caption, subtitle) {
     }
 }
 
-function editBody(nodes, state, question, form, alert) {
+function editBody(nodes, question, form, alert) {
     formHeader(nodes, "编辑思路", titleFor(question));
     const rawValue = form.note ?? form.markdown ?? "";
-    const value = [...rawValue].slice(0, 200).join("");
+    // 多行字段接受换行符和可打印字符，旧笔记的换行和缩进在回填时转换。
+    const editable = rawValue.replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
+    const value = [...editable].slice(0, 200).join("");
 
     nodes.push(...button("刷新预览", 295, 7, 68, "refresh-preview", "neutral", {height: 21, size: 9.5}));
     nodes.push(panel([24, 48, 168, 184], COLOR.line, {r: 6}));
@@ -784,7 +873,7 @@ function editBody(nodes, state, question, form, alert) {
     nodes.push({rect: [previewX, 48, previewW, 184], r: 6, fill: "#00000000", stroke: COLOR.line, width: 1});
     if (value.trim()) {
         const previewContent = [];
-        const endY = renderMarkdown(previewContent, value, previewX + 6, 62, previewW - 12, {allowCopy: false});
+        const endY = renderMarkdown(previewContent, value, previewX + 6, 68, previewW - 12, {allowCopy: false});
         nodes.push({
             id: "edit-preview",
             clip: [previewX + 2, 50, previewW - 4, 180],
@@ -792,9 +881,9 @@ function editBody(nodes, state, question, form, alert) {
             group: scrollContent(previewContent, previewX + 2, previewW - 4)
         });
     } else {
-        nodes.push(label("支持 Markdown 与 ```" + (state.defaultLanguage || "python"), previewX + 8, 68, {
-            size: 9.5, fill: COLOR.dim, max_width: previewW - 16
-        }));
+        paragraph(nodes, "试试 # 标题、**重点** 或 > 引用", previewX + 8, 68, previewW - 16, {
+            size: 9.5, lineHeight: 14, fill: COLOR.dim
+        });
     }
 
     if (alert) nodes.push(label(alert, 24, 242, {size: 9.5, fill: COLOR.error, max_width: 339}));
@@ -1139,7 +1228,7 @@ function render(state, form = state.ui.draft ?? {}, alert) {
     const status = {state: "idle", label: "力扣速记卡"};
     const questionIndex = question?.number ?? "custom-" + (ui.page * context.pageSize + context.list.indexOf(question));
     if (ui.mode === "edit" && question) {
-        Object.assign(status, editBody(nodes, state, question, form, alert));
+        Object.assign(status, editBody(nodes, question, form, alert));
     } else if (ui.mode === "add") {
         Object.assign(status, addBody(nodes, state, form, alert));
     } else if (ui.mode === "import") {
@@ -1253,8 +1342,8 @@ function saveAdd(state, form) {
 
 function save(state, form, question) {
     if (state.ui.mode === "edit" && question) {
-        const markdown = (form.note ?? state.ui.draft?.markdown ?? "").trim();
-        if (!markdown) {
+        const markdown = form.note ?? state.ui.draft?.markdown ?? "";
+        if (!markdown.trim()) {
             return render(state, {markdown: ""}, "请写下思路（支持 Markdown 与代码块）。");
         }
         state.notes = {...state.notes, [question.slug]: {markdown}};
