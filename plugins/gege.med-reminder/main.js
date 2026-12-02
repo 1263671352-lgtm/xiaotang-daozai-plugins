@@ -3,6 +3,9 @@ const MAX_MEDS = 24;
 const MAX_TIMES = 8;
 const KEEP_FIRED = 3 * DAY;
 const ACCENT = "#7ED0A6";
+// 保存是主操作，用暖橙和绿色的「加入」分开
+const SAVE_ACCENT = "#FFB45C";
+const SAVE_TEXT = "#22160A";
 
 function pad2(value) {
     return String(value).padStart(2, "0");
@@ -115,6 +118,8 @@ function computeState(input) {
     let pickH = clampInt(savedPick.h, 0, 23, 8);
     let pickM = Math.round(clampInt(savedPick.m, 0, 59, 0) / 5) * 5 % 60;
     let pickTimes = parseTimes((Array.isArray(savedPick.times) ? savedPick.times : []).join(" "));
+    // 用户是否亲手拨过时分：没拨过就不许把默认 08:00 写进药单
+    let pickTouched = savedPick.touched === true;
     let pickPage = clampInt(savedPick.page, 0, 2, 0);
     let editingId = typeof saved.editing === "string" && meds.some(med => med.id === saved.editing)
         ? saved.editing : null;
@@ -139,6 +144,8 @@ function computeState(input) {
     let alert;
     let notice;
     let echoEdit = false;
+    // 保存/添加失败时把名称、数量留在输入框里，别清空
+    let keepForm = false;
     // 定时刷新（actionId 为空）不动确认态，只有用户点了别的操作才收起
     if (actionId && !(actionId.startsWith('del-') || actionId.startsWith('dcf-') || actionId === 'dcn')) {
         confirmId = null;
@@ -152,8 +159,8 @@ function computeState(input) {
     });
 
     const reject = (draft) => {
-        if (!draft.name) return "请填写药品名称";
-        if (!draft.times.length) return "请填写提醒时间，例如 08:00 12:00";
+        if (!draft.name) return "药名还没填：在名称框写上再保存";
+        if (!draft.times.length) return "时间还没选：点◀▶调好再保存";
         return null;
     };
 
@@ -166,7 +173,10 @@ function computeState(input) {
         else if (actionId === "hdn") pickH = (pickH + 23) % 24;
         else if (actionId === "mup") pickM = (pickM + 5) % 60;
         else if (actionId === "mdn") pickM = (pickM + 55) % 60;
-        else if (actionId === "tadd") {
+        if (actionId === "hup" || actionId === "hdn" || actionId === "mup" || actionId === "mdn") {
+            pickTouched = true;
+        }
+        if (actionId === "tadd") {
             const text = `${pad2(pickH)}:${pad2(pickM)}`;
             if (pickTimes.includes(text)) alert = "「" + text + "」已经在列表里了";
             else if (pickTimes.length >= MAX_TIMES) alert = "最多 " + MAX_TIMES + " 个时间";
@@ -174,6 +184,7 @@ function computeState(input) {
                 pickTimes.push(text);
                 pickTimes.sort();
                 pickH = (pickH + 1) % 24;
+                pickTouched = false;
                 alert = "已加入 " + text;
             }
         } else if (actionId.startsWith("tdel-")) {
@@ -182,6 +193,7 @@ function computeState(input) {
             const left = pickTimes.filter(item => item !== text);
             if (left.length !== pickTimes.length) {
                 pickTimes = left;
+                pickTouched = false;
                 alert = "已移除 " + text;
             }
         }
@@ -248,7 +260,13 @@ function computeState(input) {
         }
     } else if (actionId === "save" || actionId === "add") {
         const draft = readForm();
-        if (!draft.times.length && pickTimes.length) draft.times = pickTimes.slice();
+        const dialedNow = `${pad2(pickH)}:${pad2(pickM)}`;
+        // 顺序：先把「加入」过的时段全存下来；没有的话，只认用户亲手拨过的那个时间；
+        // 用户什么都没拨，就报错，绝不偷偷存默认 08:00
+        if (!draft.times.length) {
+            if (pickTimes.length) draft.times = pickTimes.slice();
+            else if (pickTouched) draft.times = [dialedNow];
+        }
         const editing = editingId ? meds.find(item => item.id === editingId) || null : null;
         if (editing) {
             if (!draft.name) draft.name = editing.name;
@@ -257,26 +275,31 @@ function computeState(input) {
             const dup = meds.find(item => item.id !== editing.id && item.name === draft.name) || null;
             if (error) {
                 alert = error;
+                keepForm = true;
             } else if (dup) {
-                alert = "已经有同名的「" + draft.name + "」";
+                alert = "同名已在列表，换个名称";
+                keepForm = true;
             } else {
                 editing.name = draft.name;
                 editing.dose = draft.dose;
                 editing.times = draft.times;
-                alert = "已改好 " + editing.name;
+                alert = "已改好 " + editing.name + " · " + draft.times.join(" ");
                 editingId = null;
                 pickTimes = [];
+                pickTouched = false;
             }
         } else {
             const error = reject(draft);
             if (error) {
                 alert = error;
+                keepForm = true;
             } else {
                 const exist = findByName(draft.name);
                 if (exist) {
                     // 同样的药不重复添加：转到「修改」，把新填的时间并进去
                     editingId = exist.id;
                     echoEdit = true;
+                    keepForm = true;
                     const merged = exist.times.slice();
                     for (const time of draft.times) if (!merged.includes(time)) merged.push(time);
                     merged.sort();
@@ -285,14 +308,16 @@ function computeState(input) {
                     alert = "这味药已在列表，已切到修改";
                 } else if (meds.length >= MAX_MEDS) {
                     alert = "最多只能添加 " + MAX_MEDS + " 种药品";
+                    keepForm = true;
                 } else {
                     meds.push({
                         id: "m-" + pad2(nextId), name: draft.name, dose: draft.dose,
                         times: draft.times, paused: false, created_at: now
                     });
                     nextId += 1;
-                    alert = "已添加 " + draft.name + " " + draft.times.join(" ");
+                    alert = "已保存 " + draft.name + " · " + draft.times.join(" ");
                     pickTimes = [];
+                    pickTouched = false;
                 }
             }
         }
@@ -453,20 +478,22 @@ function computeState(input) {
     const editForm = editingId && (echoEdit || actionId.startsWith("edit-"))
         ? meds.find(item => item.id === editingId) || null
         : null;
+    // 只有保存/添加真的写进去了才清输入框；校验失败一律保留
+    const formClear = (actionId === "save" || actionId === "add" || actionId === "delete") && !keepForm;
 
     return {
         now, today, tzOffset, windowSec, nextId,
         meds, fired, taken, pending, sentAt, slots, totalCount, doneCount, medDone,
-        pickH, pickM, pickTimes, pickPage, pickEcho, rowPage,
+        pickH, pickM, pickTimes, pickPage, pickEcho, pickTouched, rowPage,
         confirmTarget: confirmId ? meds.find(med => med.id === confirmId) || null : null,
         confirmAt,
         top: listTop,
         editingId,
         formEcho: editForm
             ? { name: editForm.name, dose: editForm.dose }
-            : (actionId && (form.name || form.dose || formMode(actionId) === "clear")
+            : (actionId && (form.name || form.dose || formClear)
                 ? { name: clean(form.name, 24), dose: clean(form.dose, 16) } : null),
-        alert, notice, next, nextLabel, formMode: formMode(actionId)
+        alert, notice, next, nextLabel, formMode: formClear ? "clear" : "keep"
     };
 }
 
@@ -474,15 +501,10 @@ function statusField(key, label, value, max) {
     return value === undefined ? { key, label, max } : { key, label, value: value || "", max };
 }
 
-function formMode(actionId) {
-    if (actionId === "save" || actionId === "add" || actionId === "delete") return "clear";
-    return "keep";
-}
-
 function toStatus(state) {
     const summary = state.meds.length
         ? `今天 ${state.doneCount}/${state.totalCount} 次 · ${state.nextLabel}`
-        : "还没有药品，右侧填写后点「保存」";
+        : "还没有药品：填名称、拨时间再保存";
     const mode = state.editingId && state.formEcho ? "keep" : state.formMode;
     const pick = (key) => (state.formEcho ? (mode === "clear" ? "" : state.formEcho[key]) : undefined);
     return {
@@ -601,13 +623,13 @@ function drawList(state, y0, list) {
     const nodes = [];
     let y = y0;
     for (const med of list) {
-        nodes.push({ rect: [0, y, 344, 32], r: 8, fill: "$card", stroke: "$track", width: 1 });
+        nodes.push({ rect: [0, y, 344, 32], r: 0, fill: "#333941", stroke: "#3F4650", width: 1 });
         const done = state.medDone[med.id];
-        if (done) nodes.push(label("✓", 11, y + 21, 10, ACCENT, { weight: 700 }));
+        if (done) nodes.push(label("√", 11, y + 21, 10, ACCENT, { weight: 700 }));
         const nameOpts = { max_width: 118, weight: 700 };
         if (nameWidth(med.name, 11) > 112) nameOpts.hover = { hint: med.name, lift: 1 };
         nodes.push(label(med.name, done ? 26 : 12, y + 21, 11, "$text", nameOpts));
-        if (med.dose) nodes.push(label(med.dose, 136, y + 21, 8.5, "$muted", { max_width: 40 }));
+        if (med.dose) nodes.push(label(med.dose, 136, y + 21, 8.5, "#A9F0CD", { max_width: 40, weight: 700 }));
         const perPage = 3;
         const pages = Math.max(1, Math.ceil(med.times.length / perPage));
         const page = Math.min(pages - 1, Math.max(0, state.rowPage[med.id] || 0));
@@ -623,7 +645,7 @@ function drawList(state, y0, list) {
                 hit: { action: "tk-" + med.id + "-" + time.replace(":", "") },
                 hover: { fill: "#FFFFFF14", hint: eaten ? "取消 " + time : "已吃 " + time }
             });
-            nodes.push(label(time, Math.round(tx), y + 21, 8.5, eaten ? "#FFFFFF" : "#9FBFB0", eaten ? { weight: 700 } : {}));
+            nodes.push(label(time, Math.round(tx), y + 21, 8.5, eaten ? "#FFFFFF" : "#A9F0CD", { weight: 700 }));
             tx += timeW + timeGap;
         });
         if (pages > 1) {
@@ -636,8 +658,8 @@ function drawList(state, y0, list) {
         }
         const confirming = !!state.confirmTarget && state.confirmTarget.id === med.id;
         const editing = state.editingId === med.id;
-        if (confirming) nodes.push({ rect: [296, y + 7, 22, 22], r: 9, fill: "#FF5A5233", stroke: "#FF5A52", width: 1 });
-        if (editing) nodes.push({ rect: [1, y + 1, 342, 30], r: 8, fill: "#00000000", stroke: ACCENT, width: 1 });
+        if (confirming) nodes.push({ rect: [296, y + 7, 22, 22], r: 0, fill: "#FF5A5233", stroke: "#FF5A52", width: 1 });
+        if (editing) nodes.push({ rect: [1, y + 1, 342, 30], r: 0, fill: "#00000000", stroke: ACCENT, width: 1 });
         nodes.push({
             rect: [280, y + 8, 16, 18], r: 5, fill: "#00000000",
             hit: { action: "edit-" + med.id },
@@ -680,8 +702,8 @@ function drawPicker(state, py) {
     const nodes = [];
     const panelH = state.pickTimes.length ? 60 : 34;
 
-    nodes.push({ rect: [0, py, 344, panelH], r: 9, fill: "$card", stroke: "$track", width: 1 });
-    nodes.push(label("吃药时间", 6, py + 17, 9.5, "$muted"));
+    nodes.push({ rect: [0, py, 344, panelH], r: 9, fill: "#272C33", stroke: "#3A4048", width: 1 });
+    nodes.push(label("吃药时间：", 6, py + 17, 9.5, "#A9F0CD", { weight: 700 }));
 
     const blocks = [
         { value: pad2(state.pickH), plus: "hup", minus: "hdn", x: 56 },
@@ -693,7 +715,7 @@ function drawPicker(state, py) {
             hit: { action: block.minus }, hover: { fill: "#FFFFFF16" }
         });
         nodes.push(centerLabel("◀", block.x + 8, py + 17, 7, "$muted"));
-        nodes.push({ rect: [block.x + 17, py + 3, 32, 20], r: 6, fill: "$track" });
+        nodes.push({ rect: [block.x + 17, py + 3, 32, 20], r: 6, fill: "#3A4048" });
         nodes.push(centerLabel(block.value, block.x + 33, py + 17, 11, "$text", { weight: 700 }));
         nodes.push({
             rect: [block.x + 50, py + 3, 16, 20], r: 5, fill: "#00000000",
@@ -722,7 +744,7 @@ function drawPicker(state, py) {
         const startX = 12;
         shown.forEach((time, index) => {
             const x = startX + index * (chipW + gap);
-            nodes.push({ rect: [x, y, chipW, 22], r: 7, fill: "$track" });
+            nodes.push({ rect: [x, y, chipW, 22], r: 7, fill: "#3A4048" });
             nodes.push(label(time, x + 3, y + 15.5, 9, "$text", { weight: 700 }));
             nodes.push({
                 rect: [x + chipW - 13, y + 2, 13, 18], r: 5, fill: "#00000000",
@@ -805,19 +827,21 @@ function toCanvas(state) {
     nodes.push(label(state.editingId ? "修改药品" : "添加药品", 12, headY + 15, 10, "#0B1F16", { weight: 700 }));
 
     const fy = headY + 22 + 8;
-    nodes.push({ rect: [0, fy, 344, 32], r: 8, fill: "$card", stroke: "$track", width: 1 });
-    nodes.push(label("药品名称", 6, fy + 20, 9.5, "$muted"));
-    nodes.push(label("数量", 220, fy + 20, 9.5, "$muted"));
+    nodes.push({ rect: [0, fy, 344, 32], r: 8, fill: "#272C33", stroke: "#3A4048", width: 1 });
+    nodes.push(label("药品名称：", 6, fy + 20, 9.5, "#A9F0CD", { weight: 700 }));
+    nodes.push(label("数量：", 220, fy + 20, 9.5, "#A9F0CD", { weight: 700 }));
 
     const picker = drawPicker(state, fy + 40);
     nodes.push(...picker.nodes);
 
     let height = fy + 40 + picker.panelH + 8;
     if (!state.confirmTarget) {
-        nodes.push({ rect: [250, fy + 43, 82, 20], r: 6, fill: ACCENT, hit: { action: "save" }, hover: { fill: "#9BE0BE", hint: state.editingId ? "保存这次的修改" : "保存药单" } });
-        nodes.push(centerLabel(state.editingId ? "保存修改" : "保存", 291, fy + 57, 9.5, "#0B1F16", { weight: 700 }));
+        nodes.push({ rect: [250, fy + 43, 82, 20], r: 6, fill: SAVE_ACCENT, stroke: "#FFD9A8", width: 1, hit: { action: "save" }, hover: { fill: "#FFCB86", hint: state.editingId ? "保存这次的修改" : (state.pickTimes.length ? "保存 " + state.pickTimes.join(" ") : "调好时间点这里保存") } });
+        nodes.push(centerLabel(state.editingId ? "保存修改" : "保存", 291, fy + 57, 9.5, SAVE_TEXT, { weight: 700 }));
     }
     const CENTER_DX = 20;
+    // 整页浅底，和封面同一灰度；放在最前面当背景
+    nodes.unshift({ rect: [0, 0, 344, height], r: 0, fill: "#22262D" });
     shiftX(nodes, CENTER_DX);
     return { height, nodes, binds: {} };
 }
@@ -860,7 +884,7 @@ function buildOutput(input) {
             meds: state.meds, next_id: state.nextId,
             fired: state.fired, taken: state.taken,
             pending: state.pending, sent_at: state.sentAt,
-            pick: { h: state.pickH, m: state.pickM, times: state.pickTimes, page: state.pickPage },
+            pick: { h: state.pickH, m: state.pickM, times: state.pickTimes, page: state.pickPage, touched: state.pickTouched },
             row_page: state.rowPage,
             editing: state.editingId,
             confirm: state.confirmTarget ? { id: state.confirmTarget.id, at: state.confirmAt } : null,
