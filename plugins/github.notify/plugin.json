@@ -1,0 +1,105 @@
+{
+  "id": "github.notify",
+  "name": "GitHub 通知",
+  "author": "urJackson",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "navigationIcon": {
+    "path": "M12 3 L18 9 L18 15 L20 16 L20 17 L4 17 L4 16 L6 15 L6 9 Z M10 19 L14 19",
+    "background": "#6E40C9"
+  },
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "notice",
+    "storage",
+    "island.pinned",
+    "settings",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": { "source.read": "https" },
+  "refreshSeconds": 60,
+  "network": {
+    "hosts": ["api.github.com", "github.com"],
+    "sources": [
+      { "key": "notifications", "url": "https://api.github.com/notifications?per_page=50" },
+      { "key": "repos", "url": "https://api.github.com/user/repos?affiliation=owner&sort=pushed&direction=desc&per_page=30" }
+    ],
+    "credential": { "label": "GitHub 经典令牌（Tokens classic，勾 notifications，私有仓库另勾 repo）", "header": "Authorization", "prefix": "Bearer " },
+    "minRefreshSeconds": 60
+  },
+  "settings": [
+    {
+      "key": "f_mention",
+      "label": "通知类型 · 提及",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "f_assign",
+      "label": "通知类型 · 指派与评审",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "f_security",
+      "label": "通知类型 · 安全告警",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "f_comment",
+      "label": "通知类型 · 评论与状态",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "f_subscribe",
+      "label": "通知类型 · 订阅与 CI",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "max_items",
+      "label": "通知最多显示条数",
+      "type": "number",
+      "default": "30",
+      "min": 1,
+      "max": 50,
+      "step": 1,
+      "precision": 0
+    },
+    {
+      "key": "max_repos",
+      "label": "仓库最多显示个数",
+      "type": "number",
+      "default": "8",
+      "min": 1,
+      "max": 20,
+      "step": 1,
+      "precision": 0
+    },
+    {
+      "key": "notify_repo",
+      "label": "仓库动态 · 弹提醒",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "mute_repos",
+      "label": "不监控的仓库（owner/repo，逗号分隔）",
+      "type": "text",
+      "default": "-"
+    }
+  ],
+  "statusLayout": {
+    "components": [{ "type": "canvas" }],
+    "style": { "accent": "#6E40C9" }
+  }
+}
