@@ -1,22 +1,13 @@
 {
   "now": 1795703400000,
   "settings": {
-    "code1": "sh600519",
-    "code2": "",
-    "code3": "",
-    "cost1": "1600",
-    "cost2": "0",
-    "cost3": "0",
-    "shares1": "100",
-    "shares2": "0",
-    "shares3": "0",
+    "codes": "sh600519",
+    "positions": "[{\"code\":\"sh600519\",\"cost\":1600,\"shares\":100}]",
     "up_color": "red",
     "show_profit": "true"
   },
   "sources": {
-    "s1": { "status": "offline" },
-    "s2": { "status": "offline" },
-    "s3": { "status": "offline" }
+    "quotes": { "status": "offline" }
   },
   "storage": {
     "quotes": {
