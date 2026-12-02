@@ -313,6 +313,15 @@ def test_owner_output_is_accepted(owner, capabilities):
     submission.check_script(status_manifest(owner=owner, capabilities=capabilities))
 
 
+def test_input_state_accepts_resident_and_status_plugins():
+    submission.check_script(status_manifest(capabilities=["status.page", "input.state"]))
+    submission.check_script(status_manifest(owner="pages", capabilities=["island.pinned", "settings", "input.state"]))
+    with pytest.raises(ValueError, match="常驻"):
+        submission.check_script(status_manifest(owner="pages", capabilities=["island.pinned", "status.page"]))
+    with pytest.raises(ValueError, match="input.state"):
+        submission.check_script(status_manifest(owner="tasks", capabilities=["card", "input.state"]))
+
+
 @pytest.mark.parametrize("owner,capability,source", [
     ("quota", "quota.source", "loopback"),
     ("status", "status.page", "loopback"),
