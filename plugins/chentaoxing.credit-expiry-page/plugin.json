@@ -1,0 +1,68 @@
+{
+  "id": "chentaoxing.credit-expiry-page",
+  "name": "积分到期看板",
+  "author": "chentaoxing",
+  "version": "1.0.2",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "action",
+    "island.pinned",
+    "notice",
+    "timer",
+    "storage",
+    "settings"
+  ],
+  "refreshSeconds": 300,
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "file"
+  },
+  "settings": [
+    {
+      "key": "reminders",
+      "type": "switch",
+      "label": "今日到期提醒",
+      "default": "true"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "state"
+      },
+      {
+        "type": "summary"
+      },
+      {
+        "type": "metrics",
+        "columns": 2
+      },
+      {
+        "type": "alert"
+      },
+      {
+        "type": "list"
+      },
+      {
+        "type": "text"
+      },
+      {
+        "type": "badge"
+      },
+      {
+        "type": "updated_at"
+      }
+    ],
+    "style": {
+      "accent": "#287D69",
+      "density": "compact",
+      "surface": "card",
+      "icon": "calendar"
+    }
+  }
+}
