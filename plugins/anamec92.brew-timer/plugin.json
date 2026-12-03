@@ -1,0 +1,57 @@
+{
+  "id": "anamec92.brew-timer",
+  "name": "冲泡计时",
+  "titleAccent": "计时",
+  "author": "Anamec92",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "refreshSeconds": 60,
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "island.pinned",
+    "settings",
+    "storage",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "drink",
+      "label": "饮品名称",
+      "type": "text",
+      "default": "茶"
+    },
+    {
+      "key": "date",
+      "label": "冲泡日期",
+      "type": "date",
+      "default": "2026-12-03"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      },
+      {
+        "type": "actions"
+      }
+    ],
+    "style": {
+      "accent": "#E8A33D",
+      "density": "comfortable",
+      "surface": "plain"
+    }
+  },
+  "navigationIcon": {
+    "path": "M5 8 H19 V14 Q19 19 12 19 Q5 19 5 14 Z M8 4 Q9 6 8 8 M12 3 Q13 5 12 7 M16 4 Q17 6 16 8",
+    "background": "#C98A3D"
+  }
+}
