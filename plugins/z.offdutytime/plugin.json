@@ -1,0 +1,67 @@
+{
+  "id": "z.offdutytime",
+  "name": "下班倒计时",
+  "author": "zh0104",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "titleAccent": "倒计时",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "island.pinned",
+    "card",
+    "settings",
+    "timer",
+    "notice",
+    "storage"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "start",
+      "label": "上班时间",
+      "type": "time",
+      "default": "09:00"
+    },
+    {
+      "key": "target",
+      "label": "下班时间",
+      "type": "time",
+      "default": "18:00"
+    },
+    {
+      "key": "title",
+      "label": "倒计时名称",
+      "type": "text",
+      "default": "下班"
+    },
+    {
+      "key": "notice",
+      "label": "到点提醒",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "weekdays",
+      "label": "工作日",
+      "type": "weekdays",
+      "default": "1,2,3,4,5"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      { "type": "canvas" }
+    ],
+    "style": {
+      "accent": "#3EACF8",
+      "density": "compact",
+      "emphasis": "strong"
+    }
+  },
+  "refreshSeconds": 60
+}
