@@ -1,0 +1,72 @@
+{
+  "id": "lys.mc-appearance",
+  "name": "方块三界",
+  "author": "1336Lys",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "material",
+  "entry": "material.wgsl",
+  "cover": "cover.png",
+  "owner": "appearance",
+  "capabilities": [
+    "appearance.material",
+    "settings"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "screen.backdrop": true
+  },
+  "settings": [
+    {
+      "key": "style",
+      "label": "世界风格 1主世界·苦力怕 2下界·猪灵 3末地·末影龙",
+      "type": "number",
+      "default": "1",
+      "min": 1.0,
+      "max": 3.0,
+      "step": 1.0,
+      "precision": 0
+    },
+    {
+      "key": "pixel",
+      "label": "吉祥物像素大小",
+      "type": "number",
+      "default": "2",
+      "min": 1.0,
+      "max": 3.0,
+      "step": 1.0,
+      "precision": 0
+    },
+    {
+      "key": "speed",
+      "label": "散步速度",
+      "type": "number",
+      "default": "1.0",
+      "min": 0.2,
+      "max": 3.0,
+      "step": 0.1,
+      "precision": 1
+    },
+    {
+      "key": "shy",
+      "label": "互动距离",
+      "type": "number",
+      "default": "70",
+      "min": 30.0,
+      "max": 200.0,
+      "step": 5.0,
+      "unit": "px",
+      "precision": 0
+    }
+  ],
+  "refreshSeconds": 60,
+  "material": {
+    "controls": true,
+    "spring": {
+      "stiffness": 1.0,
+      "damping": 0.5
+    },
+    "shadow": 1.0,
+    "foreground": "skin"
+  }
+}
