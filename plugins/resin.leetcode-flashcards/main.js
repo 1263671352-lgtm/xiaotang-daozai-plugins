@@ -303,6 +303,18 @@ function freqTopicsFor(freqQuestions) {
     return ["全部高频", ...cats];
 }
 
+function syncFreq(state) {
+    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+    state.freqTopics = freqTopicsFor(state.freqQuestions);
+    if (!state.freqTopics.includes(state.ui.freqTopic)) state.ui.freqTopic = "全部高频";
+}
+
+function validateNumberAndUrl(draft) {
+    if (draft.number && !/^\d+$/.test(draft.number)) return "题号请填写纯数字（如：79），或留空。";
+    if (draft.url && !PROBLEM_URL.exec(draft.url)) return "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。";
+    return null;
+}
+
 function textHash(str) {
     let h = 2166136261;
     const s = String(str ?? "");
@@ -532,7 +544,7 @@ function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete 
     const isCustom = tab === "custom";
     const theme = themeFor(tab);
     const rightBadgeW = isCustom
-        ? (confirmDelete ? 96 : (hasNote ? 152 : 100))
+        ? (confirmDelete ? 96 : (hasNote ? 134 : 100))
         : (hasNote ? 78 : 26);
     content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 13, {
         size: 14.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
@@ -558,13 +570,14 @@ function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete 
             );
         }
         if (hasNote) {
-            const bx = CONTENT_X + CONTENT_W - (isCustom ? 126 : 50);
+            const bw = isCustom ? 32 : 50;
+            const bx = CONTENT_X + CONTENT_W - (isCustom ? 108 : 50);
             content.push(
-                panel([bx, BODY_TOP - 1, 50, 19], "#34C78A28", {r: 4}),
-                label("已写思路", bx + 25, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
+                panel([bx, BODY_TOP - 1, bw, 19], "#34C78A28", {r: 4}),
+                label(isCustom ? "已写" : "已写思路", bx + bw / 2, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
             );
         }
-        const starX = CONTENT_X + CONTENT_W - (isCustom ? (hasNote ? 152 : 98) : (hasNote ? 76 : 22));
+        const starX = CONTENT_X + CONTENT_W - (isCustom ? (hasNote ? 134 : 98) : (hasNote ? 76 : 22));
         content.push(
             panel([starX, BODY_TOP - 1, 22, 19], isStarred ? THEME.freq.tint : COLOR.line, {
                 r: 4,
@@ -1211,9 +1224,9 @@ function noteSummary(note) {
     return "";
 }
 
-function pinnedSlide(id, question, isCustom, hasNote, showStatus, showIdea, note) {
-    const badgeFill = isCustom ? THEME.custom.accent : THEME.hot.accent;
-    const badgeText = isCustom ? "自" : "热";
+function pinnedSlide(id, question, tab, hasNote, showStatus, showIdea, note) {
+    const badgeFill = themeFor(tab).accent;
+    const badgeText = tab === "custom" ? "自" : tab === "freq" ? "频" : "热";
     const nodes = [
         {rect: [1, 3.5, 15, 15], r: 4, fill: badgeFill},
         label(badgeText, 8.5, 14.5, {align: "center", size: 9, weight: 700, fill: COLOR.accentInk})
@@ -1274,7 +1287,7 @@ function toPinned(state, question, note) {
             const slides = noted.map(q => pinnedSlide(
                 "pin-" + q.slug,
                 q,
-                customSet.has(q.slug),
+                customSet.has(q.slug) ? "custom" : "hot",
                 true,
                 state.pinnedShowStatus,
                 true,
@@ -1301,7 +1314,7 @@ function toPinned(state, question, note) {
         canvas: pinnedSlide(
             "pin-q",
             question,
-            state.ui.tab === "custom",
+            state.ui.tab,
             Boolean(note),
             state.pinnedShowStatus,
             state.pinnedMode === "idea",
@@ -1393,12 +1406,8 @@ function captureStepForm(state, form) {
 function saveAdd(state, form) {
     captureStepForm(state, form);
     const d = state.ui.addDraft;
-    if (d.number && !/^\d+$/.test(d.number)) {
-        return render(state, {}, "题号请填写纯数字（如：79），或留空。");
-    }
-    if (d.url && !PROBLEM_URL.exec(d.url)) {
-        return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
-    }
+    const err = validateNumberAndUrl(d);
+    if (err) return render(state, {}, err);
     const rawNum = Number.parseInt(d.number, 10);
     const candidate = normalizeImportedQuestion({
         category: d.category || "默认",
@@ -1434,8 +1443,7 @@ function saveAdd(state, form) {
         state.custom = [...state.custom, candidate];
     }
     state.customTopics = customTopicsFor(state.custom);
-    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
-    state.freqTopics = freqTopicsFor(state.freqQuestions);
+    syncFreq(state);
     Object.assign(state.ui, {
         tab: "custom",
         customTopic: "全部",
@@ -1492,12 +1500,10 @@ function action(input) {
         state.starredSlugs = exists
             ? state.starredSlugs.filter(s => s !== question.slug)
             : [...state.starredSlugs, question.slug];
-        state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
-        state.freqTopics = freqTopicsFor(state.freqQuestions);
-        if (!state.freqTopics.includes(ui.freqTopic)) ui.freqTopic = "全部高频";
+        syncFreq(state);
         if (exists && ui.tab === "freq") {
             ui.slug = null;
-            ui.mode = "browse";
+            syncBrowseMode(state);
         }
     } else if (id === "add" || id === "import") {
         if (ui.mode !== "add" && ui.mode !== "import") {
@@ -1530,8 +1536,8 @@ function action(input) {
             if (!ui.addDraft.description) return render(state, {}, "请填写题目要求。");
         }
         if (ui.addStep === 2) {
-            if (ui.addDraft.number && !/^\d+$/.test(ui.addDraft.number)) return render(state, {}, "题号请填写纯数字（如：79），或留空。");
-            if (ui.addDraft.url && !PROBLEM_URL.exec(ui.addDraft.url)) return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
+            const err = validateNumberAndUrl(ui.addDraft);
+            if (err) return render(state, {}, err);
         }
         if (ui.addStep >= ADD_STEPS.length - 1) return saveAdd(state, form);
         ui.addStep = ui.addStep + 1;
@@ -1553,8 +1559,7 @@ function action(input) {
         }
         state.custom = [...state.custom, ...info.ready];
         state.customTopics = customTopicsFor(state.custom);
-    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
-    state.freqTopics = freqTopicsFor(state.freqQuestions);
+        syncFreq(state);
         Object.assign(ui, {
             tab: "custom",
             customTopic: "全部",
@@ -1572,10 +1577,8 @@ function action(input) {
         state.custom = state.custom.filter(q => q.slug !== question.slug);
         state.starredSlugs = state.starredSlugs.filter(s => s !== question.slug);
         state.customTopics = customTopicsFor(state.custom);
-        state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
-        state.freqTopics = freqTopicsFor(state.freqQuestions);
+        syncFreq(state);
         if (!state.customTopics.includes(ui.customTopic)) ui.customTopic = "全部";
-        if (!state.freqTopics.includes(ui.freqTopic)) ui.freqTopic = "全部高频";
         ui.confirmDelete = null;
         ui.slug = null;
         ui.page = 0;
@@ -1642,7 +1645,11 @@ function event(input) {
         if (focusKey !== state.lastFocusId) {
             state.lastFocusId = focusKey;
             if (state.focusPush) {
-                const pool = state.ui.tab === "custom" && state.custom.length ? state.custom : state.bundled;
+                const pool = state.ui.tab === "freq" && state.freqQuestions.length
+                    ? state.freqQuestions
+                    : state.ui.tab === "custom" && state.custom.length
+                        ? state.custom
+                        : state.bundled;
                 const unnoted = pool.filter(q => !noteFor(state, q));
                 const candidates = unnoted.length ? unnoted : pool;
                 if (candidates.length) {
