@@ -59,21 +59,11 @@
         "key": "f2",
         "rect": [
           24,
-          122,
+          118,
           339,
-          56
+          64
         ],
         "action": "next-step"
-      },
-      {
-        "key": "f3",
-        "rect": [
-          24,
-          64,
-          339,
-          114
-        ],
-        "action": "commit-add"
       },
       {
         "key": "note",

@@ -943,8 +943,15 @@ const ADD_STEPS = [
     {
         title: "5/5 样例",
         f1: null,
-        f2: null,
-        f3: {key: "example", fieldLabel: "样例（选填，支持换行）", label: "样例（example，选填，支持回车换行）", max: 200, color: "#A47CF3", multiline: true}
+        f2: {
+            key: "example",
+            fieldLabel: "样例（选填，支持换行）",
+            label: "样例（example，选填，按回车换行）",
+            hint: "示例（支持多行）：\n1. [1,2,3,1] -> 4\n2. [2,7,9,3,1] -> 12",
+            max: 200,
+            color: "#A47CF3",
+            multiline: true
+        }
     }
 ];
 
@@ -985,16 +992,14 @@ function addBody(nodes, state, form, alert) {
         fields.push({key: "f1", label: step.f1.fieldLabel, max: step.f1.max, multiline: false, value: v1});
     }
     if (step.f2) {
+        if (step.f2.hint) {
+            nodes.push(panel([24, 54, 339, 46], COLOR.panel, {r: 6}));
+            paragraph(nodes, step.f2.hint, 32, 68, 323, {size: 9.5, lineHeight: 13.5, fill: COLOR.muted});
+        }
         const v2 = form.f2 ?? draft[step.f2.key] ?? "";
-        nodes.push(label(step.f2.label, 24, 116, {size: 10, weight: 650, fill: step.f2.color}));
-        nodes.push({rect: [24, 122, 339, 56], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
+        nodes.push(label(step.f2.label, 24, 112, {size: 10, weight: 650, fill: step.f2.color}));
+        nodes.push({rect: [24, 118, 339, 64], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
-    }
-    if (step.f3) {
-        const v3 = form.f3 ?? draft[step.f3.key] ?? "";
-        nodes.push(label(step.f3.label, 24, 58, {size: 10, weight: 650, fill: step.f3.color}));
-        nodes.push({rect: [24, 64, 339, 114], r: 6, fill: COLOR.line, stroke: step.f3.color + "45", width: 1});
-        fields.push({key: "f3", label: step.f3.fieldLabel, max: step.f3.max, multiline: true, value: v3});
     }
 
     const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
@@ -1041,7 +1046,7 @@ function importBody(nodes, state, form = {}, alert = "") {
     addImportTabs(nodes, "import");
     const val = form.f2 ?? "";
     nodes.push(label("粘贴单题 JSON（支持 category / title / url / description）", 24, 58, {size: 9.5, weight: 650, fill: THEME.custom.accent}));
-    nodes.push({rect: [24, 122, 339, 56], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
+    nodes.push({rect: [24, 118, 339, 64], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
     nodes.push(panel([24, 64, 339, 44], COLOR.panel, {r: 6}));
     paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 79, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
     if (alert) nodes.push(label(alert, 24, 196, {size: 9.5, fill: COLOR.error, max_width: 339}));
@@ -1315,9 +1320,6 @@ function captureStepForm(state, form) {
     }
     if (step.f2) {
         nextDraft[step.f2.key] = (form.f2 ?? state.ui.addDraft?.[step.f2.key] ?? "").trim();
-    }
-    if (step.f3) {
-        nextDraft[step.f3.key] = (form.f3 ?? state.ui.addDraft?.[step.f3.key] ?? "").trim();
     }
     state.ui.addDraft = nextDraft;
 }
