@@ -668,7 +668,7 @@ function buildMatch(event, whoList, today, offset, now, whoById) {
     if (state === "pre") {
         if (local.day < today || local.day > shiftDay(today, 7)) return null;
     } else if (state !== "in") {
-        // 完场放宽到昨天：跨午夜的比赛结束后，主卡还要继续显示一小时。
+        // 完场放宽到昨天：跨午夜的比赛结束后，主卡还要继续显示 12 小时。
         if (local.day !== today && local.day !== shiftDay(today, 1) &&
             !(state === "post" && local.day === shiftDay(today, -1))) return null;
     }
@@ -956,9 +956,10 @@ function liveGapMatch(teams, board, offset, now) {
     return null;
 }
 
-// 完赛保留：主卡在比赛结束后继续显示最终比分一小时，之后才切回下一场。
-const FINISH_RETAIN_MS = 60 * 60 * 1000;
-const FINISH_KEEP_MS = 6 * 60 * 60 * 1000;
+// 完赛保留：主卡在比赛结束后继续显示最终比分 12 小时，之后才切回下一场。
+const FINISH_RETAIN_MS = 12 * 60 * 60 * 1000;
+// 记录留存要比保留期长，否则 12 小时还没到就把终场比分从 storage 里清掉了。
+const FINISH_KEEP_MS = 24 * 60 * 60 * 1000;
 
 function trackFinished(storage, board, now) {
     const byId = {};
@@ -1645,7 +1646,7 @@ function compute(input) {
     const gapMatch = liveGapMatch(teams, board, offset, now);
     const finishedList = trackFinished(storage, board, now);
     const liveBoard = board.matches.some(match => match.state === "in");
-    // 正在踢、或者刚结束（还在保留一小时内）的球队，不再列出它的下一场：
+    // 正在踢、或者刚结束（还在 12 小时保留期内）的球队，不再列出它的下一场：
     // 否则主卡显示这场的比分，下面的列表却出现同一支球队的下一场。
     const busyTeams = new Set();
     const markBusy = (home, away) => {
@@ -1820,7 +1821,9 @@ function compute(input) {
         : cachedMatches.length ? summarize(cachedMatches[0], today)
         : teams.length ? (ready ? "下一场待公布" : "比分服务暂不可用") : "先选关注球队";
 
-    const nextRefresh = live || board.cached || focusFinished ? 60 : (gapMatch ? 60 : 300);
+    // 终场比分要留 12 小时，但只有刚结束的半小时需要 1 分钟一刷，之后降回 5 分钟，别为一张静态比分整夜空转。
+    const finishFresh = !!(finishedMine && now - finishedMine.end < 30 * 60000);
+    const nextRefresh = live || board.cached || finishFresh ? 60 : (gapMatch ? 60 : 300);
     const rotate = liveMatches.slice().sort((a, b) => (a.liveGap ? 1 : 0) - (b.liveGap ? 1 : 0) || a.kickoff - b.kickoff).slice(0, 3);
     let pinned;
     if (rotate.length > 1) {
