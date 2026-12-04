@@ -973,7 +973,9 @@ function addBody(nodes, state, form, alert) {
     const step = ADD_STEPS[stepIdx];
     const draft = state.ui.addDraft ?? {};
     const isEditing = Boolean(state.ui.editingSlug);
-    formHeader(nodes, isEditing ? "编辑自选题" : "手动添加", step.title);
+    const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
+    const subtitle = summary ? `${step.title} · ${summary}` : step.title;
+    formHeader(nodes, isEditing ? "编辑自选题" : "手动添加", subtitle);
     if (!isEditing) addImportTabs(nodes, "add");
 
     const fields = [];
@@ -986,14 +988,10 @@ function addBody(nodes, state, form, alert) {
     if (step.f2) {
         const v2 = form.f2 ?? draft[step.f2.key] ?? "";
         nodes.push(label(step.f2.label, 24, 114, {size: 10.5, weight: 650, fill: step.f2.color}));
-        nodes.push({rect: [96, 96, 267, 76], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
+        nodes.push({rect: [96, 96, 267, 60], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
     }
 
-    const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
-    if (summary) {
-        nodes.push(label("已填：" + summary, 24, 196, {size: 9.5, fill: COLOR.muted, max_width: 339, lines: 1}));
-    }
     if (alert) nodes.push(label(alert, 24, 236, {size: 9.5, fill: COLOR.error, max_width: 339}));
 
     const doneLabel = isEditing ? "保存修改" : "确认添加";
@@ -1036,7 +1034,7 @@ function importBody(nodes, state, form = {}, alert = "") {
     nodes.push(panel([24, 48, 339, 40], COLOR.panel, {r: 6}));
     paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
     nodes.push(label("单题 JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
-    nodes.push({rect: [96, 96, 267, 76], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
+    nodes.push({rect: [96, 96, 267, 60], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
     if (alert) nodes.push(label(alert, 24, 196, {size: 9.5, fill: COLOR.error, max_width: 339}));
     nodes.push(
         {rect: [24, FOOTER_Y, 102, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
