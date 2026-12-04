@@ -591,19 +591,22 @@ function drawDetail(nodes, state, current) {
     // Multi-line Note box (no hover hint popup)
     const noteY = roundY + 46;
     const noteH = FOOTER_Y - 6 - noteY;
-    const noteText = noteValue(current.note, 300) || "暂无备注，点击右上角「编辑」添加多行面经或提示";
-    const lines = wrapLines(noteText, 18, 14);
-    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 16 + i * 16, current.note ? COLOR.text : COLOR.muted)] : []);
-    const noteContentH = 6 + lines.length * 16 + 6;
+    const noteText = noteValue(current.note, 300) || "暂无备注，点击右上角「编辑」添加面经或提示";
+    const lines = wrapLines(noteText, 18);
+    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 34 + i * 16, current.note ? COLOR.text : COLOR.muted)] : []);
+    const noteContentH = 24 + lines.length * 16 + 6;
 
     nodes.push(
         panel([CONTENT_X, noteY, CONTENT_W, noteH], isFailed ? COLOR.failBg : COLOR.stripNote, { r: 6 }),
+        label("备注提示", CONTENT_X + 6, noteY + 15, {
+            size: 10.5, weight: 700, fill: isFailed ? COLOR.fail : COLOR.accent
+        }),
+        ...button("编辑", CONTENT_X + CONTENT_W - 44, noteY + 3, 38, "open-edit-note", "neutral", { height: 17, r: 4, size: 9.5 }),
         {
-            clip: [CONTENT_X, noteY + 4, CONTENT_W, noteH - 8],
-            ...(noteContentH > noteH - 8 ? { scroll: { axis: "y", content: noteContentH } } : {}),
+            clip: [CONTENT_X, noteY + 21, CONTENT_W, noteH - 24],
+            ...(noteContentH > noteH ? { scroll: { axis: "y", content: noteContentH } } : {}),
             group: noteNodes
-        },
-        ...button("编辑", CONTENT_X + CONTENT_W - 44, noteY + 4, 38, "open-edit-note", "neutral", { height: 17, r: 4, size: 9.5 })
+        }
     );
 
     if (current.group === "ended") {
@@ -612,12 +615,10 @@ function drawDetail(nodes, state, current) {
             ...button("删除", CONTENT_X + 151, FOOTER_Y, CONTENT_W - 151, "ask-delete", "danger", { size: 11 })
         );
     } else {
-        const nextLabel = current.status === "Offer"
-            ? "已拿 Offer"
-            : current.status === "HR 面"
-                ? "拿到 Offer"
-                : passed >= totalR ? "进入 HR 面" : `通过${ROUND_NAMES[passed]}面`;
-        const showJumpHR = current.status !== "HR 面" && current.status !== "Offer";
+        const nextLabel = current.status === "HR 面"
+            ? "拿到 Offer"
+            : passed >= totalR ? "进入 HR 面" : `通过${ROUND_NAMES[passed]}面`;
+        const showJumpHR = current.status !== "HR 面";
         if (showJumpHR) {
             nodes.push(
                 ...button(nextLabel, CONTENT_X, FOOTER_Y, 108, "advance", "primary", { size: 11 }),
@@ -716,7 +717,7 @@ function drawAddMode(nodes, state) {
     });
 
     nodes.push(
-        label("备注提示（支持换行）", 16, PANEL_TOP + 114, { size: 9.5, fill: COLOR.muted }),
+        label("备注提示", 16, PANEL_TOP + 114, { size: 9.5, fill: COLOR.muted }),
         panel([16, 150, 355, 64], COLOR.inverse, { r: 7, stroke: COLOR.line }),
         ...button("上一步", 16, FOOTER_Y, 76, "add-step-2", "neutral", { size: 10 }),
         ...button("保存记录", 279, FOOTER_Y, 92, "next-step", "primary", { size: 10 })
@@ -862,7 +863,7 @@ function drawConfigMode(nodes, state) {
 
 function drawEditNoteMode(nodes, current) {
     nodes.push(
-        label(`编辑备注 · ${current.company}`, 10, 16, { size: 12.5, weight: 700 }),
+        label(`编辑备注 · ${current.company}`, 10, 16, { size: 12.5, weight: 700, max_width: 308 }),
         ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 10 }),
         panel([8, PANEL_TOP, WIDTH - 16, FOOTER_Y - 8 - PANEL_TOP], COLOR.panel, { r: 10, stroke: COLOR.line }),
         ...button("保存备注", 287, FOOTER_Y, 92, "save-note", "primary", { size: 11 })
@@ -870,7 +871,7 @@ function drawEditNoteMode(nodes, current) {
     return {
         state: "idle",
         label: "编辑备注",
-        fields: [{ key: "note", label: "填写备注", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
+        fields: [{ key: "note", label: "备注提示", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
         actions: [{ id: "save-note", label: "保存备注" }]
     };
 }
