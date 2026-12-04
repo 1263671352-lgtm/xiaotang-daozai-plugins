@@ -1,0 +1,112 @@
+{
+  "id": "huifeng.fuel-window",
+  "name": "今日油价",
+  "titleAccent": "油价",
+  "author": "huifeng",
+  "version": "1.1.2",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "refreshSeconds": 1800,
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "https"
+  },
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "settings",
+    "storage",
+    "action",
+    "timer",
+    "island.pinned",
+    "notice"
+  ],
+  "network": {
+    "hosts": [
+      "www.jsonme.cn",
+      "energy.cngold.org",
+      "datacenter-web.eastmoney.com"
+    ],
+    "sources": [
+      {
+        "key": "prices",
+        "url": "https://www.jsonme.cn/ui/convenience/oil-price.html"
+      },
+      {
+        "key": "forecast",
+        "url": "https://energy.cngold.org/oil/"
+      },
+      {
+        "key": "history",
+        "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_JH&columns=CITYNAME%2CDIM_DATE%2CV0%2CV92%2CV95&sortColumns=DIM_DATE&sortTypes=-1&pageNumber=1&pageSize=500&source=WEB&client=WEB"
+      }
+    ],
+    "minRefreshSeconds": 600
+  },
+  "attribution": {
+    "label": "今日油价查询 / 金投网 / 东方财富"
+  },
+  "navigationIcon": {
+    "path": "M7 4H15V20H7Z M9 7H13V10H9Z M15 9H17L19 11V17H15Z M9 20V22H13V20",
+    "background": "#B4552A"
+  },
+  "settings": [
+    {
+      "key": "province",
+      "label": "默认地区（精确到省级，如 浙江）",
+      "type": "text",
+      "default": "北京"
+    },
+    {
+      "key": "grade",
+      "label": "默认油品",
+      "type": "choice",
+      "default": "92",
+      "choices": [
+        {
+          "value": "92",
+          "label": "92# 汽油"
+        },
+        {
+          "value": "95",
+          "label": "95# 汽油"
+        },
+        {
+          "value": "98",
+          "label": "98# 汽油"
+        },
+        {
+          "value": "0",
+          "label": "0# 柴油"
+        }
+      ]
+    },
+    {
+      "key": "tank",
+      "label": "油箱容量",
+      "type": "number",
+      "default": "50",
+      "min": 20,
+      "max": 200,
+      "step": 5,
+      "unit": "升"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#E4572E",
+      "density": "comfortable",
+      "surface": "card",
+      "emphasis": "normal",
+      "icon": "chart"
+    }
+  }
+}

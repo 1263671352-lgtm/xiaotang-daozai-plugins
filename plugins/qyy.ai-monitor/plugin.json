@@ -1,0 +1,233 @@
+{
+  "id": "qyy.ai-monitor",
+  "name": "DeepSeek Harness 任务监控",
+  "titleAccent": "监控",
+  "author": "QYY",
+  "version": "1.6.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "island.pinned",
+    "settings",
+    "storage",
+    "timer",
+    "action"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "file"
+  },
+  "refreshSeconds": 60,
+  "navigationIcon": {
+    "path": "M12 4.5C16.14 4.5 19.5 7.86 19.5 12C19.5 16.14 16.14 19.5 12 19.5C7.86 19.5 4.5 16.14 4.5 12 M12 8.5V12L15 13.8",
+    "background": "#4C6EF5"
+  },
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#5B78F6",
+      "density": "comfortable",
+      "surface": "card",
+      "icon": "chart"
+    }
+  },
+  "settings": [
+    {
+      "key": "pin_layout",
+      "label": "常驻布局",
+      "type": "choice",
+      "default": "h",
+      "choices": [
+        {
+          "value": "h",
+          "label": "横排：环+速度+用时"
+        },
+        {
+          "value": "h_lite",
+          "label": "横排：环+速度"
+        },
+        {
+          "value": "v",
+          "label": "竖排：仅环+会话数，完成打勾"
+        }
+      ]
+    },
+    {
+      "key": "focus_limit",
+      "label": "最多显示任务",
+      "type": "choice",
+      "default": "5",
+      "choices": [
+        {
+          "value": "3",
+          "label": "3 个"
+        },
+        {
+          "value": "5",
+          "label": "5 个"
+        },
+        {
+          "value": "7",
+          "label": "7 个"
+        },
+        {
+          "value": "8",
+          "label": "8 个"
+        },
+        {
+          "value": "9",
+          "label": "9 个"
+        },
+        {
+          "value": "10",
+          "label": "10 个"
+        }
+      ]
+    },
+    {
+      "key": "pace_goal",
+      "label": "目标速度",
+      "type": "number",
+      "default": "40",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "unit": "t/s"
+    },
+    {
+      "key": "show_model",
+      "label": "显示模型",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "show_subagents",
+      "label": "显示子任务",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "keep_done",
+      "label": "完成任务保留",
+      "type": "choice",
+      "default": "5",
+      "choices": [
+        {
+          "value": "0",
+          "label": "不保留"
+        },
+        {
+          "value": "1",
+          "label": "1 分钟"
+        },
+        {
+          "value": "5",
+          "label": "5 分钟"
+        },
+        {
+          "value": "10",
+          "label": "10 分钟"
+        },
+        {
+          "value": "30",
+          "label": "30 分钟"
+        },
+        {
+          "value": "60",
+          "label": "1 小时"
+        }
+      ]
+    },
+    {
+      "key": "pin_ring",
+      "label": "圆环显示（上下文=最重任务）",
+      "type": "choice",
+      "default": "context",
+      "choices": [
+        {
+          "value": "context",
+          "label": "上下文占用（最重的）"
+        },
+        {
+          "value": "speed",
+          "label": "速度达成率"
+        },
+        {
+          "value": "none",
+          "label": "仅会话数"
+        }
+      ]
+    },
+    {
+      "key": "pin_speed",
+      "label": "速度计算方式",
+      "type": "choice",
+      "default": "total",
+      "choices": [
+        {
+          "value": "total",
+          "label": "合计"
+        },
+        {
+          "value": "max",
+          "label": "最快会话"
+        },
+        {
+          "value": "avg",
+          "label": "平均"
+        }
+      ]
+    },
+    {
+      "key": "pin_time",
+      "label": "常驻显示用时",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "pin_stage",
+      "label": "常驻显示阶段",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "task_speed",
+      "label": "任务行显示速度",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "task_time",
+      "label": "任务行显示用时",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "task_context",
+      "label": "任务行显示上下文",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "task_effort",
+      "label": "任务行显示推理等级",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "show_chart",
+      "label": "显示速度曲线",
+      "type": "switch",
+      "default": "true"
+    }
+  ]
+}

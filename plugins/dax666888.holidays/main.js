@@ -150,6 +150,17 @@ const HOLIDAY_ICONS = new Map([
     ["圣诞节", "tree"],
 ]);
 
+const HOLIDAY_GREETINGS = new Map([
+    ["元旦", ["元旦快乐", "愿新的一年平安顺意，万事可期。"]],
+    ["春节", ["春节快乐", "愿你和家人团团圆圆，新春顺遂。"]],
+    ["清明节", ["清明安康", "愿思念有寄，也愿家人平安。"]],
+    ["劳动节", ["五一假期愉快", "辛苦了，愿你在假期里好好休息。"]],
+    ["端午节", ["端午安康", "愿艾香相伴，家人平安。"]],
+    ["中秋节", ["中秋快乐", "愿月圆人团圆，阖家安康。"]],
+    ["国庆节", ["国庆假期愉快", "愿你放慢脚步，享受假日好时光。"]],
+    ["国庆节、中秋节", ["双节愉快", "愿你与家人共享团圆好时光。"]],
+]);
+
 const ICON_PATHS = {
     spark: "M12 2 Q12 10 20 10 Q12 10 12 18 Q12 10 4 10 Q12 10 12 2 Z M19 15 V21 M16 18 H22 M5 16 L3 19",
     lantern: "M12 2 V5 M7 5 H17 M7 18 H17 M12 18 V22 M12 5 C2 5 2 18 12 18 C22 18 22 5 12 5 Z M12 5 C8 7 8 16 12 18 C16 16 16 7 12 5",
@@ -208,115 +219,154 @@ function divider(width, y) {
     return { line: [14, y, width - 14, y], stroke: "$text", opacity: 0.13, width: 1 };
 }
 
-function scheduleCard(place, height, featured, upcoming, work, referenceYear) {
-    place("surface", card(HOLIDAY_WIDTH, height, HOLIDAY_CARD));
-    const kind = featured ? festivalIcon(featured.name) : "calendar";
-    place("heading", heading("放假安排", kind, HOLIDAY_CARD.tile));
-    if (!featured) {
-        place("feature", [text("暂无后续假期数据", 14, 69, 15, { weight: 600 })]);
-        return;
-    }
-
-    const durationRight = HOLIDAY_WIDTH - 14;
-    const feature = [
-        text(featured.name, 14, 65, Math.min(26, 152 / featured.name.length), { weight: 700, max_width: 153 }),
-        { rect: [durationRight - 54, 49, 54, 21], r: 8, fill: HOLIDAY_CARD.tile },
-        text(`休 ${holidayLength(featured)} 天`, durationRight - 27, 64, 11, { align: "center", weight: 600 }),
-        icon("calendar", 14, 74, 12, HOLIDAY_ACCENT),
-        text(formatPeriod(featured, referenceYear), 32, 84, 11.5, { fill: "$muted", max_width: 190 }),
-    ];
-    if (work.length) {
-        feature.push(
-            icon("briefcase", 14, 92, 12, HOLIDAY_ACCENT),
-            text("补班 " + work.map(formatDate).join("、"), 32, 102, 11, { max_width: 190 }),
-        );
-    }
-    const rowTop = work.length ? 116 : 98;
-    if (upcoming.length) feature.push(divider(HOLIDAY_WIDTH, rowTop));
-    place("feature", feature);
-    const listYear = featured.start.slice(0, 4);
-    upcoming.forEach((item, index) => {
-        const y = rowTop + 18 + index * 21;
-        const period = formatPeriod(item, listYear);
-        const length = `休${holidayLength(item)}天`;
-        const detail = item.work.length ? `${length} · 补${item.work.length}天` : length;
-        place(`row-${index}`, [
-            icon(festivalIcon(item.name), 14, y - 10, 11, HOLIDAY_ACCENT),
-            text(item.name, 31, y, Math.min(11, 66 / item.name.length), { weight: 600, max_width: 68 }),
-            text(period, 103, y, period.length >= 10 ? 9 : 10, { fill: "$muted", max_width: 63 }),
-            text(detail, durationRight, y, 10, { align: "right", max_width: 62 }),
-        ]);
-    });
-}
+const SCHEDULE_LIST_TOP = 131;
+const SCHEDULE_ROW_HEIGHT = 30;
 
 function daysLabel(days) {
     return days === 0 ? "今天" : `${days} 天`;
 }
 
-function countdownCard(place, height, featured, current, festival, today, keyColor) {
-    place("surface", card(COUNTDOWN_WIDTH, height, COUNTDOWN_CARD));
-    const kind = !featured && festival ? festivalIcon(festival.name) : "timer";
-    place("heading", heading("倒计时", kind, COUNTDOWN_CARD.tile));
-
-    const target = featured || festival;
-    if (!target) {
-        place("value", [text("暂无倒计时", 14, 69, 14, { fill: "$muted", weight: 600 })]);
-        return;
-    }
-    const days = current ? daysBetween(today, current.end) + 1
-        : daysBetween(today, featured ? featured.start : festival.date);
-    const caption = current ? "假期剩余（含今天）" : `距${target.name}`;
-    const mainSize = days > 9999 ? 20 : 31;
-    place("value", [
-        text(caption, 14, 55, 11, { fill: "$muted", max_width: 112 }),
-        text(daysLabel(days), 14, 91, mainSize, { fill: keyColor, weight: 700, max_width: 111 }),
-    ]);
-    const focus = [];
-    if (featured && festival) {
-        const remaining = daysBetween(today, festival.date);
-        focus.push(
-            divider(COUNTDOWN_WIDTH, height - 68),
-            icon(festivalIcon(festival.name), 14, height - 60, 13, COUNTDOWN_ACCENT),
-            text("关注节日", 33, height - 49, 10.5, { fill: "$muted", weight: 600 }),
-            text(festival.name, 14, height - 28, Math.max(11, Math.min(15, 64 / festival.name.length)), {
-                weight: 700, max_width: 67,
-            }),
-            text(daysLabel(remaining), COUNTDOWN_WIDTH - 14, height - 28, remaining > 999 ? 9 : 12, {
-                align: "right", max_width: 44, weight: 600,
-            }),
-        );
-    }
-    if (festival) {
-        const date = formatPeriod({ start: festival.date, end: festival.date }, today.slice(0, 4));
-        focus.push(text(date, 14, height - 12, 10.5, { fill: "$muted", max_width: 111 }));
-    }
-    if (focus.length) place("focus", focus);
+function shortDate(date) {
+    return `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 }
 
-function holidayPage(today, featured, current, upcoming, festival, makeupToday, keyColor) {
-    const work = featured ? featured.work.filter(date => date > today) : [];
-    const height = featured ? 177 + (work.length ? 18 : 0) : 120;
-    const top = makeupToday ? 35 : 0;
-    const nodes = [];
-    function layer(id, group, x, y) {
-        nodes.push({ id, group, translate: [x, y] });
+function scheduleCard(place, height, featured, upcoming, today) {
+    place("surface", card(HOLIDAY_WIDTH, height, HOLIDAY_CARD), 0, 290, 11);
+    const kind = featured ? festivalIcon(featured.name) : "calendar";
+    place("heading", heading("下一个假期", kind, HOLIDAY_CARD.tile), 65, 275, 7);
+
+    if (!featured) {
+        place("feature", [text("暂无后续假期数据", 14, 69, 15, { weight: 600 })], 112, 280, 9);
+        return;
     }
-    if (makeupToday) {
+
+    const right = HOLIDAY_WIDTH - 14;
+    const referenceYear = today.slice(0, 4);
+    const feature = [
+        text(featured.name, 14, 67, Math.min(28, 152 / featured.name.length), { weight: 700, max_width: 153 }),
+        { rect: [right - 53, 49, 53, 22], r: 8, fill: HOLIDAY_CARD.tile },
+        text(`休 ${holidayLength(featured)} 天`, right - 26.5, 64, 11, { align: "center", weight: 600 }),
+        icon("calendar", 14, 77, 12, HOLIDAY_ACCENT),
+        text("放假", 31, 87, 10, { fill: "$muted" }),
+        text(formatPeriod(featured, referenceYear), 61, 87, 11, { weight: 600, max_width: 162 }),
+        icon("briefcase", 14, 96, 12, HOLIDAY_ACCENT),
+        text("补班", 31, 106, 10, { fill: "$muted" }),
+        text(featured.work.length ? featured.work.map(formatDate).join("、") : "无",
+            61, 106, 10.5, { max_width: 162 }),
+    ];
+    if (upcoming.length) {
+        feature.push(divider(HOLIDAY_WIDTH, 116), text("后续假期", 14, SCHEDULE_LIST_TOP, 10, { fill: "$muted" }));
+    }
+    place("feature", feature, 112, 280, 9);
+
+    for (const [index, item] of upcoming.entries()) {
+        const y = SCHEDULE_LIST_TOP + 17 + index * SCHEDULE_ROW_HEIGHT;
+        const period = formatPeriod(item, featured.start.slice(0, 4));
+        const work = item.work.length ? "补 " + item.work.map(shortDate).join("、") : "";
+        place(`row-${index}`, [
+            icon(festivalIcon(item.name), 14, y - 10, 11, HOLIDAY_ACCENT),
+            text(item.name, 31, y, Math.min(11, 105 / item.name.length), { weight: 600, max_width: 107 }),
+            text(daysLabel(daysBetween(today, item.start)), right, y, 11, { align: "right", weight: 600 }),
+            text(period, 31, y + 13, 9.5, { fill: "$muted", max_width: 101 }),
+            text(work || `休 ${holidayLength(item)} 天`, right, y + 13, 9.5, {
+                fill: "$muted", align: "right", max_width: 94,
+            }),
+        ], 193 + index * 27, 265, 7);
+    }
+}
+
+function countdownCard(place, height, featured, current, festival, nextWork, today, keyColor) {
+    place("surface", card(COUNTDOWN_WIDTH, height, COUNTDOWN_CARD), 33, 300, 11);
+    const holiday = current || featured;
+    const target = holiday || festival;
+    const kind = !holiday && festival ? festivalIcon(festival.name) : "timer";
+    place("heading", heading("倒计时", kind, COUNTDOWN_CARD.tile), 95, 270, 7);
+
+    if (!target) {
+        place("value", [text("暂无倒计时", 14, 69, 14, { fill: "$muted", weight: 600 })], 162, 305, 11);
+    } else {
+        const days = current ? daysBetween(today, current.end) + 1
+            : daysBetween(today, featured ? featured.start : festival.date);
+        const caption = current ? `${current.name}剩余（含今天）` : `距${target.name}`;
+        const mainSize = days > 999 ? 23 : 36;
+        place("value", [
+            text(caption, 14, 55, 10.5, { fill: "$muted", max_width: 112 }),
+            text(daysLabel(days), 14, 92, mainSize, { fill: keyColor, weight: 700, max_width: 111 }),
+        ], 162, 305, 11);
+    }
+
+    if (festival) {
+        const date = formatPeriod({ start: festival.date, end: festival.date }, today.slice(0, 4));
+        const focus = holiday ? [
+            divider(COUNTDOWN_WIDTH, 109),
+            icon(festivalIcon(festival.name), 14, 118, 13, COUNTDOWN_ACCENT),
+            text("关注节日", 32, 129, 10, { fill: "$muted" }),
+            text(festival.name, 14, 151, Math.max(10, Math.min(14, 62 / festival.name.length)), {
+                weight: 700, max_width: 66,
+            }),
+            text(daysLabel(daysBetween(today, festival.date)), COUNTDOWN_WIDTH - 14, 151, 10.5, {
+                align: "right", weight: 600, max_width: 43,
+            }),
+            text(date, 14, 167, 10, { fill: "$muted", max_width: 110 }),
+        ] : [text(date, 14, 114, 10.5, { fill: "$muted", max_width: 110 })];
+        place("focus", focus, 235, 275, 7);
+    }
+
+    if (nextWork) {
+        const workDate = formatPeriod({ start: nextWork.date, end: nextWork.date }, today.slice(0, 4));
+        place("work", [
+            divider(COUNTDOWN_WIDTH, height - 44),
+            icon("briefcase", 14, height - 37, 12, COUNTDOWN_ACCENT),
+            text("下次补班", 31, height - 27, 10, { fill: "$muted" }),
+            text(workDate + " · " + nextWork.name, 14, height - 11, 10.5, {
+                weight: 600, max_width: 112,
+            }),
+        ], 252, 265, 7);
+    }
+}
+
+function holidayPage(today, featured, current, upcoming, festival, makeupToday, nextWork, keyColor, appear, staggered) {
+    const separateFestival = Boolean(festival && (featured || current));
+    const scheduleHeight = upcoming.length ? SCHEDULE_LIST_TOP + upcoming.length * SCHEDULE_ROW_HEIGHT + 10 : 127;
+    const height = Math.max(scheduleHeight, separateFestival ? 182 : 127,
+        nextWork ? (separateFestival ? 220 : 157) : 0);
+    const greetingHeight = 46;
+    const top = current ? greetingHeight + 9 : makeupToday ? 35 : 0;
+    const nodes = [];
+    const entrance = {};
+    function layer(id, group, x, y, delay_ms, duration_ms, rise) {
+        nodes.push({ id, group, translate: [x, y] });
+        if (staggered) entrance[id] = { delay_ms, duration_ms, rise };
+    }
+    if (current) {
+        const [title, wish] = HOLIDAY_GREETINGS.get(current.name) ||
+            ["假期愉快", "愿你放松身心，享受假日好时光。"];
+        layer("greeting", [
+            ...card(COUNTDOWN_LEFT + COUNTDOWN_WIDTH, greetingHeight, HOLIDAY_CARD),
+            { rect: [12, 9, 28, 28], r: 8, fill: HOLIDAY_CARD.tile },
+            icon(festivalIcon(current.name), 16, 13, 20, HOLIDAY_ACCENT),
+            text(title, 50, 20, 13, { weight: 700 }),
+            text(wish, 50, 35, 10.5, { fill: "$muted", max_width: 320 }),
+        ], 0, 0, 0, 275, 7);
+    } else if (makeupToday) {
         layer("workday", [
             { rect: [1, 0.5, COUNTDOWN_LEFT + COUNTDOWN_WIDTH - 2, 26], r: 8, fill: "#CD80531D", stroke: HOLIDAY_CARD.edge },
             icon("briefcase", 12, 6, 15, HOLIDAY_ACCENT),
             text(`今天补班 · ${makeupToday.name}调休`, 34, 18, 11.5, { weight: 600 }),
-        ], 0, 0);
+        ], 0, 0, 0, 250, 5);
     }
-    const left = (id, group) => layer("schedule-" + id, group, 0, top);
-    const right = (id, group) => layer("countdown-" + id, group, COUNTDOWN_LEFT, top);
-    scheduleCard(left, height, featured, upcoming.slice(0, 3), work, today.slice(0, 4));
-    countdownCard(right, height, featured, current, festival, today, keyColor);
+    const left = (id, group, delay, duration, rise) => layer("schedule-" + id, group, 0, top, delay, duration, rise);
+    const right = (id, group, delay, duration, rise) => layer("countdown-" + id, group, COUNTDOWN_LEFT, top, delay, duration, rise);
+    scheduleCard(left, height, featured, upcoming, today);
+    countdownCard(right, height, featured, current, festival, nextWork, today, keyColor);
 
-    return { height: top + height, nodes };
+    const canvas = { height: top + height, nodes };
+    if (appear) canvas.appear = true;
+    if (staggered) canvas.entrance = entrance;
+    return canvas;
 }
 
-function refresh({ today, tz, data, settings }) {
+function refresh({ today, tz, data, settings, supports_canvas_appearance, supports_canvas_staggered_entrance }) {
     const referenceYear = today.slice(0, 4);
     const year = Number(referenceYear);
     const loaded = [];
@@ -330,13 +380,20 @@ function refresh({ today, tz, data, settings }) {
 
     const current = loaded.find((item) => item.start <= today && today <= item.end);
     const upcoming = loaded.filter((item) => item.start > today);
-    const featured = current || upcoming.shift();
+    const featured = upcoming.shift();
     const makeupToday = loaded.find((item) => item.work.includes(today));
+    let nextWork;
+    for (const item of loaded) {
+        const date = item.work.find((day) => day > today);
+        if (date && (!nextWork || date < nextWork.date)) nextWork = { name: item.name, date };
+    }
     const festival = nextFestival(today, JSON.parse(settings.festivals || "[]"));
     const keyColor = settings.red_countdown === "false" ? COUNTDOWN_ACCENT : KEY_COUNTDOWN_ACCENT;
+    const appear = supports_canvas_appearance;
+    const staggered = appear && supports_canvas_staggered_entrance;
 
     return {
-        canvas: holidayPage(today, featured, current, upcoming, festival, makeupToday, keyColor),
+        canvas: holidayPage(today, featured, current, upcoming.slice(0, 3), festival, makeupToday, nextWork, keyColor, appear, staggered),
         marker: current ? current.name + "放假" : makeupToday ? "调休上班" : "",
         next_refresh_at: localMidnight(addDays(today, 1), tz),
     };

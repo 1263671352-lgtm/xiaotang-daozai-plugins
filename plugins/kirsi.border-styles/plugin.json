@@ -1,0 +1,122 @@
+{
+  "id": "kirsi.border-styles",
+  "name": "多彩描边",
+  "author": "Kirsi、Grok Bot",
+  "version": "1.2.0",
+  "api": 1,
+  "runtime": "material",
+  "entry": "material.wgsl",
+  "cover": "cover.png",
+  "owner": "appearance",
+  "capabilities": [
+    "appearance.material",
+    "settings"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "screen.backdrop": true
+  },
+  "material": {
+    "controls": false,
+    "spring": {
+      "stiffness": 1.0,
+      "damping": 0.5
+    },
+    "shadow": 0.0,
+    "foreground": "skin"
+  },
+  "settings": [
+    {
+      "key": "effect",
+      "label": "效果（1流光 2环绕 3流霞 4呼吸 5扫光 6内脉冲 7外脉冲）",
+      "type": "number",
+      "min": 1,
+      "max": 7,
+      "step": 1,
+      "default": "1",
+      "precision": 0
+    },
+    {
+      "key": "palette",
+      "label": "配色（1幻彩 2极光 3炫彩 4霓虹 5素银 6自定义）",
+      "type": "number",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "default": "1",
+      "precision": 0
+    },
+    {
+      "key": "speed",
+      "label": "速度",
+      "type": "number",
+      "min": 0.2,
+      "max": 3,
+      "step": 0.05,
+      "default": "1",
+      "precision": 2
+    },
+    {
+      "key": "thickness",
+      "label": "粗细",
+      "type": "number",
+      "min": 0.5,
+      "max": 8,
+      "step": 0.1,
+      "default": "2",
+      "unit": "px",
+      "precision": 1
+    },
+    {
+      "key": "brightness",
+      "label": "亮度",
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": "0.85",
+      "precision": 2
+    },
+    {
+      "key": "expand-fade",
+      "label": "展开淡出",
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": "0.85",
+      "precision": 2
+    },
+    {
+      "key": "beam-length",
+      "label": "流光长度",
+      "type": "number",
+      "min": 0.15,
+      "max": 0.6,
+      "step": 0.01,
+      "default": "0.35",
+      "precision": 2
+    },
+    {
+      "key": "hue",
+      "label": "色相",
+      "type": "number",
+      "min": 0,
+      "max": 360,
+      "step": 1,
+      "default": "210",
+      "unit": "°",
+      "precision": 0
+    },
+    {
+      "key": "saturation",
+      "label": "饱和度",
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": "0.75",
+      "precision": 2
+    }
+  ]
+}

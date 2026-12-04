@@ -3,7 +3,7 @@
   "name": "工资记账",
   "titleAccent": "记账",
   "author": "sujian159",
-  "version": "1.1.1",
+  "version": "1.2.4",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -34,7 +34,7 @@
     },
     {
       "key": "commission",
-      "label": "当月提成（元）",
+      "label": "当月绩效/提成（元）",
       "type": "number",
       "default": "0",
       "min": 0.0,
@@ -69,12 +69,12 @@
       "default": "next",
       "choices": [
         {
-          "label": "自动（过了就跳到下个月）",
-          "value": "next"
+          "value": "next",
+          "label": "自动（过了就跳到下个月）"
         },
         {
-          "label": "只看本月（过了显示已发薪几天）",
-          "value": "month"
+          "value": "month",
+          "label": "只看本月（过了显示已发薪几天）"
         }
       ]
     }
@@ -86,16 +86,51 @@
         "type": "canvas"
       }
     ],
+    "canvasFields": [
+      {
+        "key": "base",
+        "rect": [
+          26,
+          84,
+          96,
+          22
+        ],
+        "placeholder": "基本工资",
+        "action": "save-base"
+      },
+      {
+        "key": "commission",
+        "rect": [
+          174,
+          84,
+          82,
+          22
+        ],
+        "placeholder": "绩效/提成",
+        "action": "save-commission"
+      },
+      {
+        "key": "today",
+        "rect": [
+          0,
+          132,
+          110,
+          22
+        ],
+        "placeholder": "今日开支",
+        "action": "save-today"
+      }
+    ],
     "style": {
-      "density": "comfortable",
       "accent": "#58D791",
       "icon": "chart",
-      "surface": "card",
-      "emphasis": "normal"
+      "emphasis": "normal",
+      "density": "comfortable",
+      "surface": "card"
     }
   },
   "navigationIcon": {
-    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5",
-    "background": "#1D6B47"
+    "background": "#1D6B47",
+    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5"
   }
 }

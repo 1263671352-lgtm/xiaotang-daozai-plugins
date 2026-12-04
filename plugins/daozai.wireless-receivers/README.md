@@ -312,6 +312,20 @@
 
 新增共用键盘接收器 `25A7:2420`，合计 199 个 ID。腹灵三模驱动将此 ID 映射到 K220，公开实测显示 Akko 3084B Plus 的 2.4G 接收器也使用此 ID，因此列表采用通用名称。岛仔 #267 中的 FL980 仍需核对具体版本和接收器 ID。 [腹灵三模驱动](https://www.flesports.cn/index.php/home/support/) · [Akko 接收器实测](https://www.abclinuxu.cz/hardware/vstupni-zarizeni/klavesnice/akko-3084b-plus) · [岛仔用户反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7253890867)
 
+## 1.5.7 收录的前批接收器
+
+新增 19 个 ID，共 218 个。包括 ROG 斯巴达 X、雷蛇 Basilisk V3 X HyperSpeed、飞智黑武士 5 Pro、VGN V98 Pro V3、黑爵 AK820 MAX PLUS、机械师 G7、华为星跃鼠标 GT、小米电竞鼠标 2、雷柏 VT9 Pro Mini、雷柏 V500 Pro，以及 ATK A9 Ultimate 大师版使用的 8K Dongle-L。Xbox 无线适配器仅登记适配器。LAMZU、ATK/VXE 和多家设备使用的 `1EA7:0066` 采用通用名称。
+
+英菲克 IN9 升级版系列原厂驱动 V1.0.2.8 将 `248A:5C2F` 和 `249A:5C2F` 都列为 2.4G 模式，两款接收器均以通用名称显示。[英菲克驱动下载](https://inphic.cn/download)
+
+将有不同型号实测反馈的 `04F3:026F`、`3554:FB3E`、`3837:1014` 和 `3837:1015` 改为通用名称。 [岛仔反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267) · [VXE 接收器记录](https://github.com/OpenMouse-Project/openmouse/discussions/926) · [VGN V98 Pro V3 实测](https://github.com/RIVERCROFT111/wdbattery)
+
+## 1.5.7 本批接收器
+
+识别表共 235 个 ID。新增雷柏 VT3、VT3S Max、VT6 Max、MT760mini，前行者 S9 Pro、VGN 猎鹰 3、达尔优 EM905、HyperX Cloud Flight / Cloud Alpha Wireless、寸渊影弑、漫步者 G5 Max 等接收器。
+
+小米两款舒适版鼠标、ThinkPad 蓝光鼠标、竹林鸟 ZG2 2.0、漫步者 G3M Pro 升级版和共用的 `25A7:FA70` 键盘接收器可先识别。电量取决于设备和电量增强组件，蓝牙仍由 Windows 提供读数。[设备反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267) · [雷柏与 HyperX 的接口记录](https://github.com/Renly1994/xiaotang-daozai/issues/479)
+
 ## 真机复测与反馈
 
 兼容包上线后，在岛仔中更新并启用，拔插一次接收器，再看「无线设备」页。重点复测狼途 M8 Max 的 `A8A5:2255`，以及 ATK A9 Ultra Max 2.0 所配接收器是否为 `373B:11FE`。
