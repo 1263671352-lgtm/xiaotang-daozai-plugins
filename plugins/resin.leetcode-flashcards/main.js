@@ -922,36 +922,28 @@ function editBody(nodes, question, form, alert) {
 const ADD_STEPS = [
     {
         title: "1/5 基本信息",
-        f1: {key: "category", fieldLabel: "文件夹分类（category）", label: "文件夹分类（category）", max: 20, color: "#A47CF3"},
-        f2: {key: "title", fieldLabel: "题名（title）", label: "题名（title，可带题号如 198. 打家劫舍）", max: 40, color: "#5B9BFF"}
+        f1: {key: "category", fieldLabel: "选填，默认「默认」", label: "文件夹分类", max: 20, color: "#A47CF3"},
+        f2: {key: "title", fieldLabel: "必填，如 198. 打家劫舍", label: "题名", max: 40, color: "#5B9BFF"}
     },
     {
-        title: "2/5 链接与题号",
-        f1: {key: "url", fieldLabel: "力扣原题链接（选填）", label: "力扣原题链接（url，选填）", max: 200, color: "#34C78A"},
-        f2: {key: "number", fieldLabel: "题号（选填）", label: "题号（number，纯数字选填）", max: 10, color: "#A47CF3"}
+        title: "2/5 题号与链接",
+        f1: {key: "number", fieldLabel: "选填，纯数字如 198", label: "题号", max: 10, color: "#A47CF3"},
+        f2: {key: "url", fieldLabel: "选填，https://leetcode.cn/problems/...", label: "原题链接", max: 200, color: "#34C78A"}
     },
     {
-        title: "3/5 要求与约束",
-        f1: {key: "constraints", fieldLabel: "约束条件（选填）", label: "约束条件（constraints，选填，如 1 <= n <= 10^4）", max: 120, color: "#F59E0B"},
-        f2: {key: "description", fieldLabel: "题目要求（必填）", label: "题目要求（description，必填，≤200 字）", max: 200, color: "#5B9BFF", multiline: false}
+        title: "3/5 约束与要求",
+        f1: {key: "constraints", fieldLabel: "选填，如 1 <= n <= 10^4", label: "约束条件", max: 120, color: "#F59E0B"},
+        f2: {key: "description", fieldLabel: "必填，≤200 字，按回车换行", label: "题目要求", max: 200, color: "#5B9BFF", multiline: true}
     },
     {
         title: "4/5 输入与输出",
-        f1: {key: "input", fieldLabel: "输入（选填）", label: "输入（input，选填）", max: 120, color: "#5B9BFF"},
-        f2: {key: "output", fieldLabel: "输出（选填）", label: "输出（output，选填）", max: 120, color: "#34C78A", multiline: false}
+        f1: {key: "input", fieldLabel: "选填，输入参数说明", label: "输入说明", max: 120, color: "#5B9BFF"},
+        f2: {key: "output", fieldLabel: "选填，返回值说明（支持换行）", label: "输出说明", max: 120, color: "#34C78A", multiline: true}
     },
     {
         title: "5/5 样例",
         f1: null,
-        f2: {
-            key: "example",
-            fieldLabel: "样例（选填，支持换行）",
-            label: "样例（example，选填，按回车换行）",
-            hint: "示例（支持多行）：\n1. [1,2,3,1] -> 4\n2. [2,7,9,3,1] -> 12",
-            max: 200,
-            color: "#A47CF3",
-            multiline: true
-        }
+        f2: {key: "example", fieldLabel: "选填，如 [1,2,3,1] -> 4（按回车换行）", label: "样例", max: 200, color: "#A47CF3", multiline: true}
     }
 ];
 
@@ -987,18 +979,14 @@ function addBody(nodes, state, form, alert) {
     const fields = [];
     if (step.f1) {
         const v1 = form.f1 ?? draft[step.f1.key] ?? (stepIdx === 0 ? "默认" : "");
-        nodes.push(label(step.f1.label, 24, 58, {size: 10, weight: 650, fill: step.f1.color}));
-        nodes.push({rect: [24, 64, 339, 30], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
+        nodes.push(label(step.f1.label, 24, 74, {size: 10.5, weight: 650, fill: step.f1.color}));
+        nodes.push({rect: [96, 56, 267, 28], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
         fields.push({key: "f1", label: step.f1.fieldLabel, max: step.f1.max, multiline: false, value: v1});
     }
     if (step.f2) {
-        if (step.f2.hint) {
-            nodes.push(panel([24, 54, 339, 46], COLOR.panel, {r: 6}));
-            paragraph(nodes, step.f2.hint, 32, 68, 323, {size: 9.5, lineHeight: 13.5, fill: COLOR.muted});
-        }
         const v2 = form.f2 ?? draft[step.f2.key] ?? "";
-        nodes.push(label(step.f2.label, 24, 112, {size: 10, weight: 650, fill: step.f2.color}));
-        nodes.push({rect: [24, 118, 339, 64], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
+        nodes.push(label(step.f2.label, 24, 114, {size: 10.5, weight: 650, fill: step.f2.color}));
+        nodes.push({rect: [96, 96, 267, 76], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
     }
 
@@ -1045,10 +1033,10 @@ function importBody(nodes, state, form = {}, alert = "") {
     formHeader(nodes, "JSON 导入", "粘贴单题 JSON（≤200 字符），解析后直接加入自选题");
     addImportTabs(nodes, "import");
     const val = form.f2 ?? "";
-    nodes.push(label("粘贴单题 JSON（支持 category / title / url / description）", 24, 58, {size: 9.5, weight: 650, fill: THEME.custom.accent}));
-    nodes.push({rect: [24, 118, 339, 64], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
-    nodes.push(panel([24, 64, 339, 44], COLOR.panel, {r: 6}));
-    paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 79, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
+    nodes.push(panel([24, 48, 339, 40], COLOR.panel, {r: 6}));
+    paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
+    nodes.push(label("单题 JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
+    nodes.push({rect: [96, 96, 267, 76], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
     if (alert) nodes.push(label(alert, 24, 196, {size: 9.5, fill: COLOR.error, max_width: 339}));
     nodes.push(
         {rect: [24, FOOTER_Y, 102, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
