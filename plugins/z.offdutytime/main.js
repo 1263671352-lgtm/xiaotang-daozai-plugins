@@ -3,7 +3,17 @@
 // 输出: { status, canvas, pinned, card, notice, storage, next_refresh_at }
 
 const DAY = 86400;
-const NOTIFY_WINDOW = 60; // 到点后允许提醒的秒数窗口
+// 两段式提醒：到点前先弹「快下班」预告，到点后再弹「下班」正式通知。
+// 宿主刷新间隔锁死 60 秒（next_delay 的最小 clamp=60、default_refresh()=60、
+// Fixed(now + interval.max(60))），到点那一刻未必有 refresh，正式通知最多晚
+// 60 秒；预告把这个延迟提前覆盖掉，用户在到点前后都能收到提醒。
+// 宿主 NoticeHistory::accept 还有 60 秒节流（last_ms）：两条通知间隔 <60 秒
+// 时后一条会被丢弃。故窗口放宽，且不在插件侧用 storage 提前阻断，让被节流
+// 拒绝的那次能在后续 refresh 重试；由宿主 notice.id（带日期、持久化）去重
+// 保证每条当天只显示一次。
+const PRE_NOTIFY_WINDOW = 120;   // 到点前允许预告的秒数窗口（约 1~2 分钟）
+const NOTIFY_WINDOW = 180;       // 到点后允许正式通知的秒数窗口（留重试余量）
+const PINNED_FADE_SECONDS = 30;  // 到点后常驻项在岛上保留的秒数
 
 function parseTime(text) {
     if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(text)) return null;
@@ -57,6 +67,18 @@ function refresh({ settings, now, tz, today, storage }) {
     const done = workday && elapsed >= 0;
     const active = workday && !done;
 
+    // ===== 常驻项生命周期 =====
+    // 工作日：到达上班时间上岛 → 下班到点后 30 秒撤下 → 次日上班时间重新上岛。
+    // 休息日保留「休」空环（沿用复审约定，不随工作日周期撤下）。
+    // 撤下靠「不返回 pinned」：宿主 set_output(id, None) 会移除常驻内容，
+    // 但常驻排列 order 仍保留该 id，次日重新返回 pinned 时按原位置自动恢复，
+    // 不需要 storage 记录状态，纯由当前时间推导。
+    // 注意 30 秒是逻辑阈值，实际生效受宿主 60 秒刷新粒度影响：到点后
+    // 第一次 elapsed>=30 的刷新才撤下，通常落在到点后 30~90 秒。
+    const showPinned = rest
+        || (active && seconds >= startAt)
+        || (done && elapsed < PINNED_FADE_SECONDS);
+
     // 有效工时：休息日直接为 0；工作日把"当前时间"钳制到 [startAt, targetAt]，
     // 这样工作日 22:00 也不会算成 13 小时，而是停在 9 小时（09:00–18:00）。
     const effectiveNow = rest ? startAt : Math.min(seconds, targetAt);
@@ -77,6 +99,9 @@ function refresh({ settings, now, tz, today, storage }) {
     const bigText = rest ? '今天休息' : (done ? ('已' + title) : '{left}');
     const bigSub = rest ? '好好休息' : (done ? '好好休息，明天见' : ('距离今天' + title));
     const shortText = rest ? '休息' : (done ? ('已' + title) : largestUnit(left));
+    // 侧边画布只有 36 × 22，上下布局只放一行文字：
+    // 工作中显示最大单位（4时 / 30分），休息 / 到点收为单字「休」/「到」。
+    const sideText = rest ? '休' : (done ? '到' : largestUnit(left));
     const workText = rest ? '休息日不计工时' : ('已工作 ' + worked);
     const cardText = rest ? (title + '：今天休息')
         : (done ? ('已' + title) : (label + ' ' + largestUnit(left)));
@@ -134,10 +159,21 @@ function refresh({ settings, now, tz, today, storage }) {
         { rect: [206, 74.5, barWidth, 5], r: 2.5, fill: '$accent' }
     ];
 
+    // 到点后倒计时已经结束：点击下班通知打开状态页时，展开页不再画
+    // 圆环 / 进度条（否则看起来「圆环计时还在」），改为纯文字收尾。
+    // 岛顶 / 侧边的常驻圆环保留，仍按上面那套状态渲染。
+    const doneNodes = [
+        { text: bigText, at: [193.5, 28], size: 24, weight: 700,
+          align: 'center', max_width: 320, lines: 1, fill: '$accent' },
+        { text: bigSub, at: [193.5, 50], size: 12,
+          align: 'center', max_width: 320, lines: 1, fill: '$muted' },
+        { text: workText, at: [193.5, 68], size: 11,
+          align: 'center', max_width: 320, lines: 1, fill: '$accent' }
+    ];
     const canvas = {
         height: 84,
         binds: binds,
-        nodes: ringNodes.concat(textNodes, barNodes)
+        nodes: done ? doneNodes : ringNodes.concat(textNodes, barNodes)
     };
 
     // ===== 顶部收起态：迷你圆环 + 状态文字 =====
@@ -160,12 +196,30 @@ function refresh({ settings, now, tz, today, storage }) {
                 pinnedText
             ]
         }],
-        // 侧面停靠：与状态页共用状态文字（休息 / 已下班 / 最大单位），不显示圆环
+        // 侧面停靠（左 / 右）：大圆环 + 环内文字，与岛顶共用同一套进度。
+        // 宿主把侧边常驻画布硬锁为 36 × 22：parse_pinned 强制 height=22
+        // （插件声明其它值会直接报错），draw_at 固定绘制区 36×22 并据此裁剪，
+        // 缩放恒为 1（width=canvas_width=36）。常驻格子实际有 42px，但插件
+        // 只能用中间这 22px；内置网速项走另一套无限制绘制，所以能画 20px 图标。
+        // 22px 里「圆环在上 + 文字在下」的环最大只有 11.4px（环 + 间隙 + 8px 字行高），
+        // 想让圆环和内置项一样大（20px），只能把文字移到环内：
+        //   圆环 r=9 / 线宽 2 → 外缘 10，外径 20，圆心 (18,11)，
+        //   占 x[8,28] / y[1,21]，完整落在 36 × 22 内；环内可用直径 = 2*(9-1) = 16。
+        //   文字 size=8 / at.y=12.6 → 字框 [6.2,15.8]（中心 11，与环共中心），
+        //   max_width=15 ≤ 环内径 16，单行居中显示最大单位（8时 / 30分 / 休 / 到）。
+        // 画布文字 at.y 是基线：单行字框约 [at.y-0.8*size, at.y+0.4*size]。
+        // 休息日 0 进度（空环）、到点后满环、工作中由 work 绑定实时推进。
         side_canvas: {
-            width: 56,
+            width: 36,
+            binds: binds,
             nodes: [
-                { text: shortText, at: [28, 15], size: 11, weight: 650,
-                  align: 'center', max_width: 54, lines: 1, fill: '$text' }
+                { circle: [18, 11, 9], stroke: '$track', width: 2 },
+                {
+                    arc: { c: [18, 11], r: 9, start: -90, sweep: miniSweep },
+                    stroke: '$accent', width: 2, cap: 'round'
+                },
+                { text: sideText, at: [18, 12.6], size: 8, weight: 700,
+                  align: 'center', max_width: 15, lines: 1, fill: '$text' }
             ]
         }
     };
@@ -182,30 +236,59 @@ function refresh({ settings, now, tz, today, storage }) {
         };
     }
 
-    // ===== 到点提醒 =====
-    // 用 elapsed（实际超过下班时间的秒数）而不是 left 判断窗口：
-    // left 到点即归零且恒为 0，会让当天 22:00 首次打开也误触发。
-    // 只在 [0, NOTIFY_WINDOW) 内、工作日、且当天未记过提醒时触发。
-    const notifiedDay = storage && storage.notified_day;
+    // ===== 两段式提醒 =====
+    // 预告：active 且距到点 0~120 秒（约提前 1~2 分钟）。刷新每 60 秒一次，
+    //       120 秒窗口必然覆盖至少两次 refresh，不会因相位漏发。
+    // 正式：done 且 elapsed ∈ [0, 180)。用 elapsed 而不是 left 判断，
+    //       left 到点即归零且恒为 0，会让当天 22:00 首次打开也误触发。
+    // 去重交给宿主：notice.id 带当天日期，NoticeHistory.ids 永久去重。
+    // 这里**不**用 storage 提前阻断，否则一旦这次 refresh 的通知被宿主
+    // 60 秒节流拒绝，插件以为发过了，后面就不再重试 → 整天漏发。
+    // 窗口内每次 refresh 都返回同一 id，宿主因 id 重复只显示一次；
+    // 被节流的那次 last_ms 不更新，后续 refresh 仍能补发。
+    // 注意：宿主全局「显示通知正文」(notification_preview) 关闭时，
+    // hide_content() 会把 title 与 body 一起清空，详情只显示「通知正文已隐藏」
+    // ——插件侧无法绕过，需在 设置 → 通用 打开「显示通知正文」。
     let notice;
-    if (settings.notice === 'true'
-        && !rest
-        && elapsed >= 0 && elapsed < NOTIFY_WINDOW
-        && notifiedDay !== today) {
-        notice = { id: 'offwork-' + today, title: title + '时间到', body: '辛苦了，收工吧' };
+    let noticeKind;
+    if (settings.notice === 'true' && !rest) {
+        if (active && left > 0 && left <= PRE_NOTIFY_WINDOW) {
+            notice = {
+                id: 'offwork-pre-' + today,
+                title: '快下班了',
+                body: '距离 ' + settings.target + ' 还有约 '
+                    + Math.max(1, Math.round(left / 60)) + ' 分钟，先收个尾吧'
+            };
+            noticeKind = 'pre';
+        } else if (done && elapsed >= 0 && elapsed < NOTIFY_WINDOW) {
+            notice = {
+                id: 'offwork-' + today,
+                title: settings.target + ' ' + title + '时间到',
+                body: '辛苦了，收工吧\n已工作 ' + worked + '，明天见'
+            };
+            noticeKind = 'done';
+        }
     }
 
     const out = {
         status: status,
         canvas: canvas,
-        pinned: pinned,
         card: cardText,
-        // active 时让宿主在到点后尽量及时重算；其余状态按 refreshSeconds 常规刷新
-        next_refresh_at: active ? targetAt + 1 : 0
+        // active 时请求在下班时刻重算；到点后 30 秒内再请求一次撤下时机。
+        // 宿主会把这些时间点 clamp 到「本次刷新 + 60 秒」下限，因此提醒
+        // 延迟 0~60 秒、常驻撤下 30~90 秒，都是宿主刷新粒度所致；
+        // 两段式提醒用「提前 1~2 分钟的预告」把正式通知的延迟覆盖掉。
+        next_refresh_at: active ? targetAt
+            : (done && elapsed < PINNED_FADE_SECONDS ? targetAt + PINNED_FADE_SECONDS : 0)
     };
+    // 不上岛时整个 pinned 都不返回，宿主会撤下岛顶与侧边的常驻圆环。
+    if (showPinned) out.pinned = pinned;
     if (notice) {
         out.notice = notice;
-        out.storage = { notified_day: today };
+        // 合并写入，不能覆盖上一条通知留下的日期（宿主会用整个 output.storage
+        // 替换 record.storage）。这两个日期只作诊断记录，不参与去重判断。
+        out.storage = Object.assign({}, storage || {},
+            noticeKind === 'pre' ? { pre_notified_day: today } : { notified_day: today });
     } else if (storage) {
         out.storage = storage;
     }
