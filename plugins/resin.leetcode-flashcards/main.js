@@ -202,7 +202,7 @@ function paragraph(nodes, text, x, y, width, options = {}) {
     const lineHeight = options.lineHeight ?? 16;
     const lines = wrap(text, width, size);
     for (const [index, line] of lines.entries()) {
-        if (line) nodes.push(label(line, x, y + index * lineHeight, {size, weight: options.weight ?? 400, fill: options.fill ?? COLOR.text}));
+        if (line) nodes.push(label(line, x, y + index * lineHeight, {size, weight: options.weight ?? 400, fill: options.fill ?? COLOR.text, max_width: width}));
     }
     return y + lines.length * lineHeight;
 }
@@ -548,7 +548,7 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
         content.push({rect: [CONTENT_X, y, CONTENT_W, boxH], r: 5, fill: st.bg, stroke: st.border, width: 1});
         content.push(label(key, CONTENT_X + 6, y + 16, {size: fieldSize, weight: 700, fill: st.color}));
         for (const [li, line] of lines.entries()) {
-            if (line) content.push(label(line, CONTENT_X + 36, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text}));
+            if (line) content.push(label(line, CONTENT_X + 36, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text, max_width: CONTENT_W - 41}));
         }
         y += boxH + 5;
     }
