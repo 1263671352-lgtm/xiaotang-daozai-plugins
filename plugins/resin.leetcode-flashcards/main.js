@@ -155,9 +155,12 @@ function titleFor(question) {
 }
 
 function textAdvance(char, size) {
-    // 画布按像素对每个字的宽度取整，换行时为全角字和较宽的拉丁字留出余量。
-    if (char.codePointAt(0) >= 128) return size * 1.08;
-    return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
+    // 按常见比例字体估算字符宽，避免把英文/标点高估太多导致右侧大面积留白。
+    if (char.codePointAt(0) >= 128) return size * 1.02;
+    if (/[MWmw@%&]/.test(char)) return size * 0.88;
+    if (/[A-Z]/.test(char)) return size * 0.68;
+    if (/[ iltrfj1.,:;'\"!()[\]{}|/\\-]/.test(char)) return size * 0.38;
+    return size * 0.58;
 }
 
 function wrap(text, maxWidth, size) {
@@ -168,9 +171,23 @@ function wrap(text, maxWidth, size) {
         for (const char of line) {
             const nextWidth = textAdvance(char, size);
             if (current && width + nextWidth > maxWidth) {
+                // 尽量在空格处断行，避免把英文单词（如 target）拦腰截断。
+                if (/[A-Za-z0-9_]/.test(char)) {
+                    const spaceIdx = current.lastIndexOf(" ");
+                    if (spaceIdx > 0 && spaceIdx >= Math.floor(current.length * 0.4)) {
+                        const head = current.slice(0, spaceIdx);
+                        const tail = current.slice(spaceIdx + 1) + char;
+                        lines.push(head);
+                        current = tail;
+                        width = 0;
+                        for (const c of current) width += textAdvance(c, size);
+                        continue;
+                    }
+                }
                 lines.push(current);
-                current = "";
-                width = 0;
+                current = char === " " ? "" : char;
+                width = current ? nextWidth : 0;
+                continue;
             }
             current += char;
             width += nextWidth;
@@ -526,12 +543,12 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
     ]) {
         if (!value) continue;
         const st = FIELD_STYLES[key];
-        const lines = wrap(value, CONTENT_W - 45, fieldSize);
+        const lines = wrap(value, CONTENT_W - 41, fieldSize);
         const boxH = Math.max(25, lines.length * fieldLineHeight + 8.5);
         content.push({rect: [CONTENT_X, y, CONTENT_W, boxH], r: 5, fill: st.bg, stroke: st.border, width: 1});
-        content.push(label(key, CONTENT_X + 7, y + 16, {size: fieldSize, weight: 700, fill: st.color}));
+        content.push(label(key, CONTENT_X + 6, y + 16, {size: fieldSize, weight: 700, fill: st.color}));
         for (const [li, line] of lines.entries()) {
-            if (line) content.push(label(line, CONTENT_X + 39, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text}));
+            if (line) content.push(label(line, CONTENT_X + 36, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text}));
         }
         y += boxH + 5;
     }
