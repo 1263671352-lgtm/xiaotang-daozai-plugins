@@ -63,11 +63,13 @@ function weekNumber(termStart, todayIso) {
 }
 
 function readCourses(settings, overrides) {
-    let rows = [];
-    try {
-        rows = JSON.parse(settings.courses || "[]");
-    } catch (error) {
-        rows = [];
+    let rows = settings.courses;
+    if (typeof rows === "string") {
+        try {
+            rows = JSON.parse(rows || "[]");
+        } catch (error) {
+            rows = [];
+        }
     }
     if (!Array.isArray(rows)) return [];
     const courses = [];
@@ -103,6 +105,243 @@ function readCourses(settings, overrides) {
         courses.push(base);
     });
     return courses;
+}
+
+const ICS_BYDAY = { SU: 7, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+
+function parseIcsStamp(value) {
+    const raw = String(value || "").trim();
+    const matched = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(raw);
+    if (!matched) return null;
+    let iso = matched[1] + "-" + matched[2] + "-" + matched[3];
+    const timed = matched[4] !== undefined;
+    let minutes = timed ? Number(matched[4]) * 60 + Number(matched[5]) : 0;
+    if (timed && /Z$/i.test(raw)) {
+        minutes += 480;
+        if (minutes >= 1440) {
+            minutes -= 1440;
+            iso = isoAddDays(iso, 1);
+        }
+    }
+    return { iso, minutes, timed };
+}
+
+function weekdayOfIso(iso) {
+    const base = Date.parse(iso);
+    if (!Number.isFinite(base)) return 0;
+    const day = new Date(base).getUTCDay();
+    return day === 0 ? 7 : day;
+}
+
+function weekIndexOfIso(iso, termStartIso) {
+    const a = Date.parse(iso);
+    const b = Date.parse(termStartIso);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+    return Math.floor(Math.round((a - b) / 86400000) / 7) + 1;
+}
+
+function compactWeeks(list) {
+    const sorted = Array.from(new Set(list)).sort((x, y) => x - y);
+    if (!sorted.length) return "";
+    const span = sorted[sorted.length - 1] - sorted[0] + 1;
+    if (sorted.length >= 4 && span === sorted.length) {
+        return sorted[0] + "-" + sorted[sorted.length - 1];
+    }
+    return sorted.join(",");
+}
+
+function weekMondayIso(iso) {
+    const weekday = weekdayOfIso(iso);
+    return weekday ? isoAddDays(iso, 1 - weekday) : iso;
+}
+
+function expandEventDates(event, termStartIso, limitWeeks) {
+    const startIso = event.start.iso;
+    const rule = String(event.rrule || "").trim();
+    if (!rule) return { dates: [startIso], unsupported: false };
+    if (!/FREQ=WEEKLY/.test(rule)) return { dates: [startIso], unsupported: true };
+    if (event.hasRdate) return { dates: [startIso], unsupported: true };
+    if (/BYMONTHDAY|BYSETPOS|BYMONTH=|BYWEEKNO|EXDATE|RDATE/.test(rule)) {
+        return { dates: [startIso], unsupported: true };
+    }
+
+    const interval = Math.max(1, Number((/INTERVAL=(\d+)/.exec(rule) || [])[1] || 1));
+    const count = Number((/COUNT=(\d+)/.exec(rule) || [])[1] || 0);
+    const untilMatch = /UNTIL=([0-9TZ]+)/.exec(rule);
+    const untilStamp = untilMatch ? parseIcsStamp(untilMatch[1]) : null;
+    const untilIso = untilStamp ? untilStamp.iso : "";
+
+    let bydays = [];
+    const bydayMatch = /BYDAY=([A-Z,]+)/.exec(rule);
+    if (bydayMatch) {
+        bydays = bydayMatch[1].split(",")
+            .map(token => ICS_BYDAY[token.replace(/[^A-Z]/g, "").slice(-2)])
+            .filter(value => value > 0);
+    }
+    if (!bydays.length) bydays = [weekdayOfIso(startIso)];
+    bydays.sort((left, right) => left - right);
+
+    const dates = [];
+    const excluded = {};
+    if (event.exdates) {
+        for (let i = 0; i < event.exdates.length; i++) excluded[event.exdates[i]] = true;
+    }
+    const finish = function (list) {
+        if (!event.exdates || !event.exdates.length) return { dates: list, unsupported: false };
+        const kept = [];
+        for (let i = 0; i < list.length; i++) {
+            if (!excluded[list[i]]) kept.push(list[i]);
+        }
+        return { dates: kept, unsupported: false };
+    };
+    const baseMonday = weekMondayIso(startIso);
+    let maxWeek = Math.max(limitWeeks, 1) + 1;
+    if (termStartIso) {
+        const termEndIso = isoAddDays(termStartIso, Math.max(limitWeeks, 1) * 7 - 1);
+        const spanDays = Math.round((Date.parse(termEndIso) - Date.parse(baseMonday)) / 86400000);
+        if (Number.isFinite(spanDays)) {
+            maxWeek = Math.max(maxWeek, Math.ceil(spanDays / 7) + 1);
+        }
+    }
+    maxWeek = Math.min(maxWeek, 400);
+    for (let offset = 0; offset <= maxWeek; offset++) {
+        if (offset % interval !== 0) continue;
+        const weekStart = isoAddDays(baseMonday, offset * 7);
+        for (let index = 0; index < bydays.length; index++) {
+            const iso = isoAddDays(weekStart, bydays[index] - 1);
+            if (iso < startIso) continue;
+            if (untilIso !== "" && iso > untilIso) continue;
+            dates.push(iso);
+            if (count > 0 && dates.length >= count) return finish(dates);
+            if (dates.length >= 400) return finish(dates);
+        }
+        if (untilIso !== "" && isoAddDays(weekStart, 6) > untilIso) break;
+    }
+
+    return finish(dates);
+}
+
+function countIcsSessions(courses) {
+    let total = 0;
+    for (const course of courses) {
+        const weeks = String(course.weeks || "");
+        if (!weeks) continue;
+        const parts = weeks.split(",");
+        for (const part of parts) {
+            const range = /^(\d+)\s*-\s*(\d+)$/.exec(part.trim());
+            if (range) total += Math.max(0, Number(range[2]) - Number(range[1]) + 1);
+            else if (/^\d+$/.test(part.trim())) total += 1;
+        }
+    }
+    return total;
+}
+
+function parseIcs(text, termStartIso, totalWeeks) {
+    const result = { courses: [], warnings: [] };
+    if (!text || typeof text !== "string") return result;
+
+    const unfolded = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "");
+    const lines = unfolded.split("\n");
+    const events = [];
+    let current = null;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        if (line === "BEGIN:VEVENT") {
+            current = {};
+            continue;
+        }
+        if (line === "END:VEVENT") {
+            if (current && current.start && current.summary) events.push(current);
+            current = null;
+            continue;
+        }
+        if (!current) continue;
+        const sep = line.indexOf(":");
+        if (sep < 0) continue;
+        const key = line.slice(0, sep).split(";")[0].toUpperCase();
+        const value = line.slice(sep + 1);
+        if (key === "SUMMARY") {
+            current.summary = value.replace(/\\,/g, ",").replace(/\\n/gi, " ").trim();
+        } else if (key === "DTSTART") {
+            current.start = parseIcsStamp(value);
+        } else if (key === "DTEND") {
+            current.end = parseIcsStamp(value);
+        } else if (key === "LOCATION") {
+            current.location = value.replace(/\\,/g, ",").trim();
+        } else if (key === "RRULE") {
+            current.rrule = value;
+        } else if (key === "RDATE") {
+            current.hasRdate = true;
+        } else if (key === "EXDATE") {
+            const stamps = String(value || "").split(",");
+            current.exdates = current.exdates || [];
+            for (let k = 0; k < stamps.length; k++) {
+                const stamp = parseIcsStamp(stamps[k]);
+                if (stamp) current.exdates.push(stamp.iso);
+            }
+        }
+    }
+
+    const grouped = new Map();
+    let unsupported = 0;
+    let outside = 0;
+
+    let allDay = 0;
+    for (const event of events) {
+        if (!event.start) continue;
+        if (!event.start.timed) {
+            allDay++;
+            continue;
+        }
+        const startMinutes = event.start.minutes;
+        const endMinutes = event.end && event.end.timed ? event.end.minutes : startMinutes + 45;
+        if (endMinutes <= startMinutes) continue;
+
+        const name = String(event.summary || "").slice(0, 12);
+        if (!name) continue;
+        const place = String(event.location || "").slice(0, 12);
+
+        const expanded = expandEventDates(event, termStartIso, totalWeeks);
+        if (expanded.unsupported) unsupported++;
+
+        let kept = 0;
+        for (let index = 0; index < expanded.dates.length; index++) {
+            const iso = expanded.dates[index];
+            const weekNo = termStartIso ? weekIndexOfIso(iso, termStartIso) : 1;
+            if (weekNo < 1 || weekNo > totalWeeks) continue;
+            const weekday = weekdayOfIso(iso);
+            const key = [name, weekday, startMinutes, endMinutes, place].join("|");
+            const bucket = grouped.get(key) || { weeks: [] };
+            bucket.weeks.push(weekNo);
+            grouped.set(key, bucket);
+            kept++;
+        }
+        if (!kept && expanded.dates.length) outside++;
+    }
+
+    grouped.forEach((bucket, key) => {
+        const parts = key.split("|");
+        const weeks = compactWeeks(bucket.weeks);
+        if (!weeks) return;
+        result.courses.push({
+            baseIndex: result.courses.length,
+            baseKey: key,
+            name: parts[0],
+            weekday: Number(parts[1]),
+            start: Number(parts[2]),
+            end: Number(parts[3]),
+            place: parts[4] || "",
+            teacher: "",
+            weeks: weeks
+        });
+    });
+
+    if (unsupported) result.warnings.push(unsupported + " 门重复规则未完整解析，按单次处理");
+    if (allDay) result.warnings.push(allDay + " 个全天事件已跳过");
+    if (outside) result.warnings.push(outside + " 门日期在学期外，已跳过");
+    result.courses = result.courses.slice(0, 20);
+    return result;
 }
 
 function coursesOn(courses, weekday, week, totalWeeks) {
@@ -151,6 +390,17 @@ function dateText(iso) {
     if (!Number.isFinite(base)) return "";
     const date = new Date(base);
     return (date.getUTCMonth() + 1) + "月" + date.getUTCDate() + "日";
+}
+
+function pinTextWidth(text, size) {
+    let width = 0;
+    const chars = String(text || "");
+    for (let i = 0; i < chars.length; i++) {
+        const code = chars.charCodeAt(i);
+        const wide = (code >= 0x4e00 && code <= 0x9fa5) || code >= 0x3000;
+        width += wide ? size : size * 0.58;
+    }
+    return Math.round(width);
 }
 
 function dayShort(info, todayIso) {
@@ -202,7 +452,52 @@ function courseRow(course, top, minutes, hitAction, dayTag) {
 
 function buildCanvas(state) {
     const { todays, minutes, week, weekdayName, nextInfo, view, semesterTitle,
-        semesterOver, beforeTerm, todayIso, todayPage, dayPage } = state;
+        semesterOver, beforeTerm, todayIso, todayPage, dayPage, sourceNotice, hasCourses,
+        fromIcs, allCourses, importPage, icsWarnings } = state;
+
+    if (view === "import") {
+        const rowH = 52;
+        const total = allCourses.length;
+        const nodes = [];
+
+        const note = icsWarnings.length ? icsWarnings.join("；") : "";
+        const noteH = note ? 20 : 0;
+        const viewH = 296 - noteH;
+        const viewTop = 30 + noteH;
+        const fullH = Math.min(360, viewTop + viewH);
+        const shell = { rect: [0, 0, 387, fullH], r: 14, fill: "$bg" };
+        shell.hit = { action: "back-today" };
+        nodes.push(shell);
+        const sessions = countIcsSessions(allCourses);
+        nodes.push(label("导入 " + sessions + " 节 · " + total + " 条", 0, 16, 13,
+            { weight: 700, fill: "$text" }));
+        if (note) {
+            nodes.push(label(note, 0, 33, 9, { fill: "#F0A65A", max_width: 387 }));
+        }
+
+        const inner = [];
+        allCourses.forEach((course, index) => {
+            const ry = viewTop + 4 + index * rowH;
+            inner.push({ rect: [2, ry, 383, 46], r: 10, fill: "$card" });
+            inner.push(label("周" + DAY_CHARS[course.weekday - 1], 14, ry + 18, 10,
+                { weight: 700, fill: "$accent" }));
+            inner.push(label(course.name, 44, ry + 18, 11,
+                { weight: 700, fill: "$text", max_width: 200 }));
+            inner.push(label(clockText(course.start) + "-" + clockText(course.end), 372, ry + 18, 9,
+                { align: "right", fill: "$muted" }));
+            const meta = (course.place || "未填地点")
+                + (course.weeks ? " · " + course.weeks + " 周" : "");
+            inner.push(label(meta, 44, ry + 36, 9, { fill: "$muted", max_width: 330 }));
+        });
+
+        nodes.push({
+            clip: [0, viewTop, 387, viewH],
+            scroll: { axis: "y", content: viewTop + 4 + total * rowH + 6 },
+            group: inner
+        });
+
+        return { height: fullH, nodes };
+    }
 
     if (view === "tomorrow" && nextInfo) {
         const pageSize = 4;
@@ -250,11 +545,25 @@ function buildCanvas(state) {
     }
 
     const nodes = [];
-    nodes.push(label(semesterTitle || "今日课程", 0, 16, 14, { weight: 700, fill: "$text", max_width: 250 }));
+    nodes.push(label(semesterTitle || "今日课程", 0, 16, 14,
+        { weight: 700, fill: "$text", max_width: 140 }));
     nodes.push(label(week > 0 ? "第 " + week + " 周 · " + weekdayName : weekdayName, 387, 16, 10,
         { align: "right", fill: "$muted" }));
 
+    if (fromIcs && allCourses.length) {
+        const btn = { rect: [152, 2, 78, 22], r: 11, fill: "$track" };
+        btn.hit = { action: "show-import" };
+        nodes.push(btn);
+        nodes.push(label("预览课程", 191, 17, 9, { align: "center", fill: "$accent" }));
+    }
+
     let y = 30;
+    if (sourceNotice) {
+        const text = hasCourses ? sourceNotice + " · 使用设置中的课程" : sourceNotice + " · 请在设置中处理";
+        nodes.push({ rect: [0, y, 387, 22], r: 7, fill: "$track" });
+        nodes.push(label(text, 194, y + 15, 9, { align: "center", fill: "#F0A65A" }));
+        y += 28;
+    }
     if (todays.length) {
         const pageSize = 4;
         const pages = Math.max(1, Math.ceil(todays.length / pageSize));
@@ -324,25 +633,59 @@ function refresh(input) {
     const beforeTerm = termStartIso !== "" && todayIso < termStartIso;
     const semesterOver = termEndIso !== "" ? todayIso > termEndIso : week > totalWeeks;
     const weekdayName = WEEK_NAMES[now.weekday - 1];
-    const courses = readCourses(settings, overrides);
+    const src = (input.source && input.source.status)
+        ? input.source
+        : (input.sources && input.sources.file ? input.sources.file : null);
+    const icsText = src && src.status === "ready" && typeof src.text === "string" ? src.text : "";
+    let sourceNotice = "";
+    if (src && src.status === "offline") sourceNotice = "课表文件（.ics）读取失败";
+    const icsParsed = icsText ? parseIcs(icsText, termStartIso, totalWeeks) : { courses: [], warnings: [] };
+    const icsWarnings = icsParsed.warnings || [];
+    const icsReady = icsText !== "";
+    let courses = icsParsed.courses;
+    const fromIcs = icsReady;
+    if (!icsReady) courses = readCourses(settings, overrides);
+    if (icsReady && !courses.length) icsWarnings.push("课表文件中没有本学期课程");
+    const sourceUnconfigured = !!(src && src.status === "unconfigured");
 
     if (!courses.length) {
         const seenBefore = storage.seenCourses === true;
+        if (fromIcs && storage.view === "import") {
+            return {
+                status: { state: "idle", label: "课程表", summary: "本学期没有课程" },
+                canvas: buildCanvas({
+                    todays: [], minutes: minutes, week: week, weekdayName: weekdayName,
+                    nextInfo: null, view: "import",
+                    semesterTitle: settings.semester_title || "",
+                    semesterOver: semesterOver, beforeTerm: beforeTerm, todayIso: todayIso,
+                    todayPage: 0, dayPage: 0, sourceNotice: sourceNotice,
+                    hasCourses: false, fromIcs: true, allCourses: [],
+                    importPage: 0, icsWarnings: icsWarnings
+                }),
+                storage: Object.assign({}, storage, { lastDay: todayIso, lastKey: "" })
+            };
+        }
         return {
             status: {
                 state: "idle",
                 label: "课程表",
-                summary: seenBefore ? "课程已清空" : "还没有课程"
+                summary: sourceNotice
+                    || (icsReady ? "本学期没有课程" : (seenBefore ? "课程已清空" : "还没有课程"))
             },
             canvas: {
                 height: 96,
                 nodes: [
                     label("今日课程", 0, 16, 14, { weight: 700, fill: "$text" }),
                     { rect: [0, 30, 387, 48], r: 12, fill: "$card" },
-                    label(seenBefore
-                        ? "课程已清空 · 在设置里添加"
-                        : "还没有课程 · 在设置里添加", 194, 59, 12,
-                        { align: "center", fill: "$muted" })
+                    label(sourceNotice
+                        ? sourceNotice + " · 请在设置中处理"
+                        : (icsReady
+                            ? "课表文件里没有本学期课程"
+                            : (seenBefore
+                                ? "课程已清空 · 添加课程或授权 .ics 文件"
+                                : "还没有课程 · 添加课程或授权 .ics 文件")),
+                        194, 59, 11,
+                        { align: "center", fill: sourceNotice || icsReady ? "#F0A65A" : "$muted" })
                 ]
             },
             storage: Object.assign({}, storage, { lastDay: todayIso, lastKey: "" })
@@ -363,7 +706,9 @@ function refresh(input) {
         }
     }
 
-    const view = storage.showTomorrow && nextInfo ? "tomorrow" : "today";
+    const view = storage.view === "import" && fromIcs
+        ? "import"
+        : (storage.showTomorrow && nextInfo ? "tomorrow" : "today");
 
     let summary;
     if (ongoing) {
@@ -390,14 +735,10 @@ function refresh(input) {
     const pinMode = String(settings.pin_mode || "next");
     const pinTarget = ongoing || upcoming || (nextInfo ? nextInfo.list[0] : null);
     let pinned;
+    const remainMin = upcoming ? upcoming.start - minutes : -1;
+    const countdown = upcoming && lead > 0 && remainMin <= lead;
     if (!pinTarget) {
         pinned = undefined;
-    } else if (pinMode === "detail") {
-        pinned = {
-            text: clockText(pinTarget.start),
-            value: (pinTarget.name + " " + (pinTarget.place || "")).trim().slice(0, 24),
-            icon: "calendar"
-        };
     } else if (ongoing) {
         const endText = clockText(ongoing.end);
         pinned = {
@@ -411,13 +752,64 @@ function refresh(input) {
                 ]
             }
         };
-    } else {
+    } else if (countdown) {
+        const digits = String(remainMin);
+        const numX = 2 + 3 * 12 + 5;
         pinned = {
-            text: nextInfo
-                ? (beforeTerm ? "开学首节" : (nextInfo.offset === 1 ? "明天首节" : "下节课"))
-                : "下节课",
-            value: clockText(pinTarget.start),
+            canvas: {
+                width: numX + digits.length * 9 + 24 + 6,
+                fit_width: true,
+                nodes: [
+                    label("距上课", 2, 16, 12, { weight: 700, fill: "$text" }),
+                    label(digits, numX, 16, 12, { weight: 700, fill: "#6BA5F5" }),
+                    label("分钟", numX + digits.length * 9 + 4, 16, 11, { fill: "$muted" })
+                ]
+            }
+        };
+    } else if (pinMode === "detail") {
+        pinned = {
+            text: clockText(pinTarget.start),
+            value: (pinTarget.name + " " + (pinTarget.place || "")).trim().slice(0, 24),
             icon: "calendar"
+        };
+    } else {
+        let pinText = "下节课";
+        let dayText = "";
+        if (nextInfo) {
+            if (beforeTerm) {
+                pinText = "开学首节";
+            } else if (nextInfo.offset === 1) {
+                pinText = "明天首节";
+            } else if (nextInfo.offset >= 7 && nextInfo.date) {
+                const stamp = new Date(Date.parse(nextInfo.date));
+                dayText = (stamp.getUTCMonth() + 1) + "/" + stamp.getUTCDate();
+            } else {
+                dayText = "周" + DAY_CHARS[nextInfo.weekday - 1];
+            }
+        }
+        const clockDigits = clockText(pinTarget.start);
+        const dayIsDate = /[0-9]/.test(dayText);
+        const daySize = dayIsDate ? 13 : 12;
+        const clockSize = 13;
+        const textW = pinTextWidth(pinText, 12);
+        const dayW = pinTextWidth(dayText, daySize);
+        const numW = pinTextWidth(clockDigits, clockSize);
+        let cursor = 2;
+        const nodes = [];
+        nodes.push(label(pinText, cursor, 16, 12, { weight: 700, fill: "$text" }));
+        cursor += textW + 4;
+        if (dayText) {
+            nodes.push(label(dayText, cursor, dayIsDate ? 16.5 : 16, daySize,
+                { weight: 700, fill: "$text" }));
+            cursor += dayW + 3;
+        }
+        nodes.push(label(clockDigits, cursor, 16.5, clockSize, { weight: 700, fill: "$text" }));
+        pinned = {
+            canvas: {
+                width: cursor + numW + 6,
+                fit_width: true,
+                nodes: nodes
+            }
         };
     }
 
@@ -429,7 +821,9 @@ function refresh(input) {
         },
         canvas: buildCanvas({ todays, minutes, week, weekdayName, nextInfo, view,
             semesterTitle: settings.semester_title || "", semesterOver, beforeTerm, todayIso,
-            todayPage: storage.todayPage, dayPage: storage.dayPage }),
+            todayPage: storage.todayPage, dayPage: storage.dayPage, sourceNotice,
+            hasCourses: courses.length > 0, fromIcs, allCourses: courses,
+            importPage: storage.importPage, icsWarnings }),
         pinned,
         storage: Object.assign({}, storage, {
             lastDay: todayIso,
@@ -455,8 +849,17 @@ function action(input) {
     const id = (input.action && input.action.id) || "";
     if (id === "back-today") {
         storage.showTomorrow = false;
+        storage.view = "today";
         storage.todayPage = 0;
         storage.dayPage = 0;
+        storage.importPage = 0;
+    } else if (id === "show-import") {
+        storage.view = "import";
+        storage.importPage = 0;
+    } else if (id === "import-next") {
+        storage.importPage = (Number(storage.importPage) || 0) + 1;
+    } else if (id === "import-prev") {
+        storage.importPage = Math.max(0, (Number(storage.importPage) || 0) - 1);
     } else if (id === "toggle-tomorrow") {
         storage.showTomorrow = !storage.showTomorrow;
         storage.dayPage = 0;
