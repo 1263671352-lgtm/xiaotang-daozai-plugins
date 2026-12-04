@@ -472,66 +472,68 @@ function body(nodes, content, end, scrollId, x = CONTENT_X, width = CONTENT_W, t
 function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDelete = false) {
     const content = [];
     const theme = isCustom ? THEME.custom : THEME.hot;
-    const rightBadgeW = isCustom ? (confirmDelete ? 92 : (hasNote ? 120 : 70)) : (hasNote ? 48 : 0);
-    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 12, {
-        size: 13.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
+    const rightBadgeW = isCustom ? (confirmDelete ? 96 : (hasNote ? 126 : 74)) : (hasNote ? 52 : 0);
+    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 13, {
+        size: 14.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
     }));
     if (isCustom && confirmDelete) {
-        const cancelX = CONTENT_X + CONTENT_W - 34;
-        const confirmX = CONTENT_X + CONTENT_W - 88;
+        const cancelX = CONTENT_X + CONTENT_W - 36;
+        const confirmX = CONTENT_X + CONTENT_W - 94;
         content.push(
-            panel([confirmX, BODY_TOP - 1, 50, 18], "#E05252", {r: 4, hit: {action: "confirm-delete-custom"}, hover: {fill: "#F06565"}}),
-            label("确认删除", confirmX + 25, BODY_TOP + 11, {align: "center", size: 8.5, weight: 650, fill: "#FFFFFF"}),
-            panel([cancelX, BODY_TOP - 1, 34, 18], COLOR.line, {r: 4, hit: {action: "cancel-delete-custom"}, hover: {fill: COLOR.hover}}),
-            label("取消", cancelX + 17, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: COLOR.muted})
+            panel([confirmX, BODY_TOP - 1, 54, 19], "#E05252", {r: 4, hit: {action: "confirm-delete-custom"}, hover: {fill: "#F06565"}}),
+            label("确认删除", confirmX + 27, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: "#FFFFFF"}),
+            panel([cancelX, BODY_TOP - 1, 36, 19], COLOR.line, {r: 4, hit: {action: "cancel-delete-custom"}, hover: {fill: COLOR.hover}}),
+            label("取消", cancelX + 18, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: COLOR.muted})
         );
     } else if (isCustom) {
-        const delX = CONTENT_X + CONTENT_W - 32;
-        const editX = CONTENT_X + CONTENT_W - 68;
+        const delX = CONTENT_X + CONTENT_W - 34;
+        const editX = CONTENT_X + CONTENT_W - 72;
         content.push(
-            panel([editX, BODY_TOP - 1, 32, 18], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
-            label("编辑", editX + 16, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: theme.accent}),
-            panel([delX, BODY_TOP - 1, 32, 18], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
-            label("删除", delX + 16, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: "#FF8787"})
+            panel([editX, BODY_TOP - 1, 34, 19], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
+            label("编辑", editX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: theme.accent}),
+            panel([delX, BODY_TOP - 1, 34, 19], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
+            label("删除", delX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: "#FF8787"})
         );
     }
     if (hasNote && !(isCustom && confirmDelete)) {
-        const bx = CONTENT_X + CONTENT_W - (isCustom ? 118 : 46);
+        const bx = CONTENT_X + CONTENT_W - (isCustom ? 126 : 50);
         content.push(
-            panel([bx, BODY_TOP - 1, 46, 18], "#34C78A28", {r: 4}),
-            label("已写思路", bx + 23, BODY_TOP + 11, {align: "center", size: 8.5, weight: 650, fill: COLOR.success})
+            panel([bx, BODY_TOP - 1, 50, 19], "#34C78A28", {r: 4}),
+            label("已写思路", bx + 25, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
         );
     }
-    let y = BODY_TOP + 29;
+    let y = BODY_TOP + 32;
     if (isCustom && confirmDelete) {
         const tipText = hasNote
             ? "删除后将保留已有思路，再次导入同题可自动恢复"
             : "确认移除该自选题？（若已写思路将保留）";
         content.push(
-            {rect: [CONTENT_X, y - 8, CONTENT_W, 20], r: 5, fill: "#F59E0B18", stroke: "#F59E0B45", width: 1},
-            label(tipText, CONTENT_X + 7, y + 5, {size: 9, weight: 600, fill: "#F59E0B", max_width: CONTENT_W - 14, lines: 1})
+            {rect: [CONTENT_X, y - 8, CONTENT_W, 21], r: 5, fill: "#F59E0B18", stroke: "#F59E0B45", width: 1},
+            label(tipText, CONTENT_X + 7, y + 6, {size: 9.5, weight: 600, fill: "#F59E0B", max_width: CONTENT_W - 14, lines: 1})
         );
-        y += 22;
+        y += 24;
     }
     const reqText = question.description ?? question.prompt ?? "";
     if (reqText) {
-        content.push(label("要求：", CONTENT_X, y, {size: 10, weight: 700, fill: COLOR.text}));
-        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31 - 4, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
+        content.push(label("要求：", CONTENT_X, y, {size: 11.5, weight: 700, fill: COLOR.text}));
+        y = paragraph(content, reqText, CONTENT_X + 36, y, CONTENT_W - 36 - 4, {size: 11.5, lineHeight: 16.5, fill: COLOR.muted}) + 5;
     }
+    const fieldSize = 11.5;
+    const fieldLineHeight = 16.5;
     for (const [key, value] of [
         ["输入", question.input], ["输出", question.output],
         ["约束", question.constraints], ["样例", question.example]
     ]) {
         if (!value) continue;
         const st = FIELD_STYLES[key];
-        const lines = wrap(value, CONTENT_W - 42, 9.5);
-        const boxH = Math.max(20, lines.length * 13 + 7);
+        const lines = wrap(value, CONTENT_W - 45, fieldSize);
+        const boxH = Math.max(25, lines.length * fieldLineHeight + 8.5);
         content.push({rect: [CONTENT_X, y, CONTENT_W, boxH], r: 5, fill: st.bg, stroke: st.border, width: 1});
-        content.push(label(key, CONTENT_X + 6, y + 13, {size: 9.5, weight: 700, fill: st.color}));
+        content.push(label(key, CONTENT_X + 7, y + 16, {size: fieldSize, weight: 700, fill: st.color}));
         for (const [li, line] of lines.entries()) {
-            if (line) content.push(label(line, CONTENT_X + 34, y + 13 + li * 13, {size: 9.5, fill: COLOR.text}));
+            if (line) content.push(label(line, CONTENT_X + 39, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text}));
         }
-        y += boxH + 4;
+        y += boxH + 5;
     }
     body(nodes, content, y, "question-" + index);
     const showingRequirements = mode === "requirements";
@@ -541,15 +543,16 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
         const linkX = CONTENT_X + 118;
         nodes.push(
             {rect: [CONTENT_X, FOOTER_Y, 112, FOOTER_H], r: 6, fill: theme.accent, hit: {action}, hover: {fill: theme.hover}},
-            label(title, CONTENT_X + 56, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
+            label(title, CONTENT_X + 56, FOOTER_Y + 16, {align: "center", size: 11, weight: 650, fill: COLOR.accentInk}),
             ...button("进入原题", linkX, FOOTER_Y, CONTENT_W - 118, {open: question.url}, "neutral", {
+                size: 11,
                 icon: `M${linkX + 18} ${FOOTER_Y + 10} V${FOOTER_Y + 16} H${linkX + 25} M${linkX + 21} ${FOOTER_Y + 8} H${linkX + 26} V${FOOTER_Y + 13} M${linkX + 21} ${FOOTER_Y + 13} L${linkX + 26} ${FOOTER_Y + 8}`
             })
         );
     } else {
         nodes.push(
             {rect: [CONTENT_X, FOOTER_Y, CONTENT_W, FOOTER_H], r: 6, fill: theme.accent, hit: {action}, hover: {fill: theme.hover}},
-            label(title, CONTENT_X + CONTENT_W / 2, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk})
+            label(title, CONTENT_X + CONTENT_W / 2, FOOTER_Y + 16, {align: "center", size: 11, weight: 650, fill: COLOR.accentInk})
         );
     }
 }
