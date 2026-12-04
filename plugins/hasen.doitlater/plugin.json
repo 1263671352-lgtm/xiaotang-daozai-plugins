@@ -3,7 +3,7 @@
   "name": "先记后办",
   "titleAccent": "后办",
   "author": "hasen",
-  "version": "3.1.2",
+  "version": "3.2.4",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -84,7 +84,7 @@
       },
       {
         "placeholder": "写下完整的想法…",
-        "action": "save-edit",
+        "action": "save-idea-draft",
         "rect": [
           154,
           52,
