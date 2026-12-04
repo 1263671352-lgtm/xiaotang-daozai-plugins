@@ -942,8 +942,9 @@ const ADD_STEPS = [
     },
     {
         title: "5/5 样例",
-        f1: {key: "example", fieldLabel: "样例（选填）", label: "样例（example，选填，如 [1,2,3,1] -> 4）", max: 200, color: "#A47CF3"},
-        f2: null
+        f1: null,
+        f2: null,
+        f3: {key: "example", fieldLabel: "样例（选填，支持换行）", label: "样例（example，选填，支持回车换行）", max: 200, color: "#A47CF3", multiline: true}
     }
 ];
 
@@ -988,6 +989,12 @@ function addBody(nodes, state, form, alert) {
         nodes.push(label(step.f2.label, 24, 116, {size: 10, weight: 650, fill: step.f2.color}));
         nodes.push({rect: [24, 122, 339, 56], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
+    }
+    if (step.f3) {
+        const v3 = form.f3 ?? draft[step.f3.key] ?? "";
+        nodes.push(label(step.f3.label, 24, 58, {size: 10, weight: 650, fill: step.f3.color}));
+        nodes.push({rect: [24, 64, 339, 114], r: 6, fill: COLOR.line, stroke: step.f3.color + "45", width: 1});
+        fields.push({key: "f3", label: step.f3.fieldLabel, max: step.f3.max, multiline: true, value: v3});
     }
 
     const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
@@ -1308,6 +1315,9 @@ function captureStepForm(state, form) {
     }
     if (step.f2) {
         nextDraft[step.f2.key] = (form.f2 ?? state.ui.addDraft?.[step.f2.key] ?? "").trim();
+    }
+    if (step.f3) {
+        nextDraft[step.f3.key] = (form.f3 ?? state.ui.addDraft?.[step.f3.key] ?? "").trim();
     }
     state.ui.addDraft = nextDraft;
 }

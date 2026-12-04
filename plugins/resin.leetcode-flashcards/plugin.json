@@ -66,6 +66,16 @@
         "action": "next-step"
       },
       {
+        "key": "f3",
+        "rect": [
+          24,
+          64,
+          339,
+          114
+        ],
+        "action": "commit-add"
+      },
+      {
         "key": "note",
         "rect": [
           24,
