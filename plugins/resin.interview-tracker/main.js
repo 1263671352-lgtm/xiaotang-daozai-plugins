@@ -218,7 +218,7 @@ function mergeRoles(bundled, custom, removed) {
     return [...set];
 }
 
-function wrapLines(text, maxChars = 19) {
+function wrapLines(text, maxChars = 19, firstLineMax = maxChars) {
     const out = [];
     for (const rawLine of String(text ?? "").split("\n")) {
         if (!rawLine) {
@@ -228,8 +228,9 @@ function wrapLines(text, maxChars = 19) {
         let buf = "";
         let weight = 0;
         for (const ch of rawLine) {
+            const limit = out.length === 0 ? firstLineMax : maxChars;
             const w = ch.charCodeAt(0) > 127 ? 1 : 0.55;
-            if (weight + w > maxChars) {
+            if (weight + w > limit) {
                 out.push(buf);
                 buf = ch;
                 weight = w;
@@ -591,21 +592,18 @@ function drawDetail(nodes, state, current) {
     const noteY = roundY + 46;
     const noteH = FOOTER_Y - 6 - noteY;
     const noteText = noteValue(current.note, 300) || "暂无备注，点击右上角「编辑」添加多行面经或提示";
-    const lines = wrapLines(noteText, 18);
-    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 34 + i * 16, current.note ? COLOR.text : COLOR.muted)] : []);
-    const noteContentH = 24 + lines.length * 16 + 6;
+    const lines = wrapLines(noteText, 18, 14);
+    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 16 + i * 16, current.note ? COLOR.text : COLOR.muted)] : []);
+    const noteContentH = 6 + lines.length * 16 + 6;
 
     nodes.push(
         panel([CONTENT_X, noteY, CONTENT_W, noteH], isFailed ? COLOR.failBg : COLOR.stripNote, { r: 6 }),
-        label("备注提示（支持换行）", CONTENT_X + 6, noteY + 15, {
-            size: 10.5, weight: 700, fill: isFailed ? COLOR.fail : COLOR.accent
-        }),
-        ...button("编辑", CONTENT_X + CONTENT_W - 44, noteY + 3, 38, "open-edit-note", "neutral", { height: 17, r: 4, size: 9.5 }),
         {
-            clip: [CONTENT_X, noteY + 21, CONTENT_W, noteH - 24],
-            ...(noteContentH > noteH ? { scroll: { axis: "y", content: noteContentH } } : {}),
+            clip: [CONTENT_X, noteY + 4, CONTENT_W, noteH - 8],
+            ...(noteContentH > noteH - 8 ? { scroll: { axis: "y", content: noteContentH } } : {}),
             group: noteNodes
-        }
+        },
+        ...button("编辑", CONTENT_X + CONTENT_W - 44, noteY + 4, 38, "open-edit-note", "neutral", { height: 17, r: 4, size: 9.5 })
     );
 
     if (current.group === "ended") {
@@ -833,8 +831,9 @@ function drawConfigMode(nodes, state) {
     }
 
     const items = isCompanies ? state.companies : state.roles;
+    const hasFooter = items.length > OPTIONS_PER_PAGE || Boolean(state.ui.cfgMsg?.text);
     drawOptionGrid(nodes, state, items, {
-        id: `options-${state.ui.cfgTab}`, top: 126, height: FOOTER_Y - 132, spacing: 24, pagerX: 293
+        id: `options-${state.ui.cfgTab}`, top: 126, height: (hasFooter ? FOOTER_Y - 6 : HEIGHT - 10) - 126, spacing: 24, pagerX: 293
     }, (item, i, x, y, w) => {
         const text = isCompanies ? `${trimStr(item.name, 24)} (${item.rounds}轮)` : trimStr(item, 24);
         const row = [x, y, w, 20];
@@ -863,16 +862,15 @@ function drawConfigMode(nodes, state) {
 
 function drawEditNoteMode(nodes, current) {
     nodes.push(
-        label(`编辑备注 · ${current.company}`, 22, 16, { size: 12, weight: 700 }),
-        ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 9.5 }),
-        panel([8, PANEL_TOP, WIDTH - 16, PANEL_H], COLOR.panel, { r: 10 }),
-        panel([16, 56, 355, 156], COLOR.inverse, { r: 8, stroke: COLOR.accent }),
-        ...button("保存备注", 279, FOOTER_Y, 92, "save-note", "primary", { size: 10 })
+        label(`编辑备注 · ${current.company}`, 10, 16, { size: 12.5, weight: 700 }),
+        ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 10 }),
+        panel([8, PANEL_TOP, WIDTH - 16, FOOTER_Y - 8 - PANEL_TOP], COLOR.panel, { r: 10, stroke: COLOR.line }),
+        ...button("保存备注", 287, FOOTER_Y, 92, "save-note", "primary", { size: 11 })
     );
     return {
         state: "idle",
         label: "编辑备注",
-        fields: [{ key: "note", label: "备注提示（支持换行）", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
+        fields: [{ key: "note", label: "填写备注", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
         actions: [{ id: "save-note", label: "保存备注" }]
     };
 }
