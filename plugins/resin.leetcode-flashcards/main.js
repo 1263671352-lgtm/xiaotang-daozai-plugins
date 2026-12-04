@@ -921,29 +921,34 @@ function editBody(nodes, question, form, alert) {
 
 const ADD_STEPS = [
     {
-        title: "1/5 基本信息",
-        f1: {key: "category", fieldLabel: "选填，默认「默认」", label: "文件夹分类", max: 20, color: "#A47CF3"},
-        f2: {key: "title", fieldLabel: "必填，如 198. 打家劫舍", label: "题名", max: 40, color: "#5B9BFF"}
+        title: "1/5 题名与要求",
+        hint: "参考：题名填「单词搜索」（不带题号）；要求填核心题意，支持回车换行",
+        f1: {key: "title", fieldLabel: "如：单词搜索（必填）", label: "题名", max: 40, color: "#5B9BFF"},
+        f2: {key: "description", fieldLabel: "核心题意描述（必填）", label: "题目要求", max: 200, color: "#5B9BFF", multiline: true}
     },
     {
-        title: "2/5 题号与链接",
-        f1: {key: "number", fieldLabel: "选填，纯数字如 198", label: "题号", max: 10, color: "#A47CF3"},
-        f2: {key: "url", fieldLabel: "选填，https://leetcode.cn/problems/...", label: "原题链接", max: 200, color: "#34C78A"}
+        title: "2/5 分类与约束",
+        hint: "参考：分类如「回溯」；约束如「1 ≤ m,n ≤ 6，word 长 1～15」",
+        f1: {key: "category", fieldLabel: "如：回溯（默认）", label: "专题分类", max: 20, color: "#A47CF3"},
+        f2: {key: "constraints", fieldLabel: "数据范围与进阶（选填）", label: "约束条件", max: 120, color: "#F59E0B", multiline: true}
     },
     {
-        title: "3/5 约束与要求",
-        f1: {key: "constraints", fieldLabel: "选填，如 1 <= n <= 10^4", label: "约束条件", max: 120, color: "#F59E0B"},
-        f2: {key: "description", fieldLabel: "必填，≤200 字，按回车换行", label: "题目要求", max: 200, color: "#5B9BFF", multiline: true}
+        title: "3/5 题号与链接",
+        hint: "参考：题号填纯数字如「79」；链接如 https://leetcode.cn/problems/word-search/",
+        f1: {key: "number", fieldLabel: "纯数字如 79（选填）", label: "题号", max: 10, color: "#A47CF3"},
+        f2: {key: "url", fieldLabel: "力扣原题链接（选填）", label: "原题链接", max: 200, color: "#34C78A", multiline: true, singleLineValue: true}
     },
     {
         title: "4/5 输入与输出",
-        f1: {key: "input", fieldLabel: "选填，输入参数说明", label: "输入说明", max: 120, color: "#5B9BFF"},
-        f2: {key: "output", fieldLabel: "选填，返回值说明（支持换行）", label: "输出说明", max: 120, color: "#34C78A", multiline: true}
+        hint: "参考：输入如「m×n 网格 board，字符串 word」；输出如「返回 true/false」",
+        f1: {key: "input", fieldLabel: "输入参数说明（选填）", label: "输入说明", max: 120, color: "#5B9BFF"},
+        f2: {key: "output", fieldLabel: "返回值说明（选填）", label: "输出说明", max: 120, color: "#34C78A", multiline: true}
     },
     {
         title: "5/5 样例",
+        hint: "参考：1. n = 3 → [\"((()))\",...]（按回车换行写多组样例）",
         f1: null,
-        f2: {key: "example", fieldLabel: "选填，如 [1,2,3,1] -> 4（按回车换行）", label: "样例", max: 200, color: "#A47CF3", multiline: true}
+        f2: {key: "example", fieldLabel: "多行样例（选填）", label: "样例", max: 200, color: "#A47CF3", multiline: true}
     }
 ];
 
@@ -973,26 +978,31 @@ function addBody(nodes, state, form, alert) {
     const step = ADD_STEPS[stepIdx];
     const draft = state.ui.addDraft ?? {};
     const isEditing = Boolean(state.ui.editingSlug);
-    const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
+    const displayTitle = draft.number && draft.title ? `${draft.number}. ${draft.title}` : draft.title;
+    const summary = [draft.category && `#${draft.category}`, displayTitle].filter(Boolean).join(" · ");
     const subtitle = summary ? `${step.title} · ${summary}` : step.title;
     formHeader(nodes, isEditing ? "编辑自选题" : "手动添加", subtitle);
     if (!isEditing) addImportTabs(nodes, "add");
 
     const fields = [];
     if (step.f1) {
-        const v1 = form.f1 ?? draft[step.f1.key] ?? (stepIdx === 0 ? "默认" : "");
+        const fallback = step.f1.key === "category" ? "默认" : "";
+        const v1 = form.f1 ?? draft[step.f1.key] ?? fallback;
         nodes.push(label(step.f1.label, 24, 74, {size: 10.5, weight: 650, fill: step.f1.color}));
-        nodes.push({rect: [96, 56, 267, 28], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
+        nodes.push({rect: [88, 56, 275, 28], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
         fields.push({key: "f1", label: step.f1.fieldLabel, max: step.f1.max, multiline: false, value: v1});
     }
     if (step.f2) {
         const v2 = form.f2 ?? draft[step.f2.key] ?? "";
         nodes.push(label(step.f2.label, 24, 114, {size: 10.5, weight: 650, fill: step.f2.color}));
-        nodes.push({rect: [96, 96, 267, 60], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
+        nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
     }
 
-    if (alert) nodes.push(label(alert, 24, 236, {size: 9.5, fill: COLOR.error, max_width: 339}));
+    if (step.hint) {
+        paragraph(nodes, step.hint, 24, 198, 339, {size: 9.5, lineHeight: 13.5, fill: COLOR.muted});
+    }
+    if (alert) nodes.push(label(alert, 24, 235, {size: 9.5, fill: COLOR.error, max_width: 339}));
 
     const doneLabel = isEditing ? "保存修改" : "确认添加";
     let fx = 24;
@@ -1006,10 +1016,8 @@ function addBody(nodes, state, form, alert) {
             label("下一步", fx + 41, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk})
         );
         fx += 88;
-        if (stepIdx >= 2 || isEditing) {
-            nodes.push(...button(isEditing ? "直接保存" : "直接添加", fx, FOOTER_Y, 72, "commit-add"));
-            fx += 78;
-        }
+        nodes.push(...button(isEditing ? "直接保存" : "直接添加", fx, FOOTER_Y, 72, "commit-add"));
+        fx += 78;
     } else {
         nodes.push(
             {rect: [fx, FOOTER_Y, 88, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "commit-add"}, hover: {fill: THEME.custom.hover}},
@@ -1022,7 +1030,7 @@ function addBody(nodes, state, form, alert) {
     return {
         fields,
         actions: stepIdx < ADD_STEPS.length - 1
-            ? [{id: "next-step", label: "下一步"}]
+            ? [{id: "next-step", label: "下一步"}, {id: "commit-add", label: doneLabel}]
             : [{id: "next-step", label: doneLabel}, {id: "commit-add", label: doneLabel}]
     };
 }
@@ -1032,10 +1040,10 @@ function importBody(nodes, state, form = {}, alert = "") {
     addImportTabs(nodes, "import");
     const val = form.f2 ?? "";
     nodes.push(panel([24, 48, 339, 40], COLOR.panel, {r: 6}));
-    paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
+    paragraph(nodes, "示例：{\"category\":\"回溯\",\"number\":79,\"title\":\"单词搜索\",\"description\":\"从网格出发按顺序拼出 word\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
     nodes.push(label("单题 JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
-    nodes.push({rect: [96, 96, 267, 60], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
-    if (alert) nodes.push(label(alert, 24, 196, {size: 9.5, fill: COLOR.error, max_width: 339}));
+    nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
+    if (alert) nodes.push(label(alert, 24, 200, {size: 9.5, fill: COLOR.error, max_width: 339}));
     nodes.push(
         {rect: [24, FOOTER_Y, 102, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
         label("解析并导入", 75, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
@@ -1301,11 +1309,12 @@ function refresh(input) {
 function captureStepForm(state, form) {
     const step = ADD_STEPS[Math.max(0, Math.min(state.ui.addStep, ADD_STEPS.length - 1))];
     const nextDraft = {...state.ui.addDraft};
-    if (step.f1) {
-        nextDraft[step.f1.key] = (form.f1 ?? state.ui.addDraft?.[step.f1.key] ?? "").trim();
-    }
-    if (step.f2) {
-        nextDraft[step.f2.key] = (form.f2 ?? state.ui.addDraft?.[step.f2.key] ?? "").trim();
+    for (const slot of ["f1", "f2"]) {
+        const cfg = step[slot];
+        if (!cfg) continue;
+        let val = String(form[slot] ?? state.ui.addDraft?.[cfg.key] ?? "");
+        if (!cfg.multiline || cfg.singleLineValue) val = val.replace(/[\r\n]+/g, "");
+        nextDraft[cfg.key] = val.trim();
     }
     state.ui.addDraft = nextDraft;
 }
@@ -1313,6 +1322,12 @@ function captureStepForm(state, form) {
 function saveAdd(state, form) {
     captureStepForm(state, form);
     const d = state.ui.addDraft;
+    if (d.number && !/^\d+$/.test(d.number)) {
+        return render(state, {}, "题号请填写纯数字（如：79），或留空。");
+    }
+    if (d.url && !PROBLEM_URL.exec(d.url)) {
+        return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
+    }
     const rawNum = Number.parseInt(d.number, 10);
     const candidate = normalizeImportedQuestion({
         category: d.category || "默认",
@@ -1420,9 +1435,14 @@ function action(input) {
         });
     } else if (id === "next-step" && ui.mode === "add") {
         captureStepForm(state, form);
-        if (ui.addStep === 0 && !ui.addDraft.title) return render(state, {}, "请填写题名。");
-        if (ui.addStep === 1 && ui.addDraft.url && !PROBLEM_URL.exec(ui.addDraft.url)) return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
-        if (ui.addStep === 2 && !ui.addDraft.description) return render(state, {}, "请填写题目要求。");
+        if (ui.addStep === 0) {
+            if (!ui.addDraft.title) return render(state, {}, "请填写题名（如：单词搜索）。");
+            if (!ui.addDraft.description) return render(state, {}, "请填写题目要求。");
+        }
+        if (ui.addStep === 2) {
+            if (ui.addDraft.number && !/^\d+$/.test(ui.addDraft.number)) return render(state, {}, "题号请填写纯数字（如：79），或留空。");
+            if (ui.addDraft.url && !PROBLEM_URL.exec(ui.addDraft.url)) return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
+        }
         if (ui.addStep >= ADD_STEPS.length - 1) return saveAdd(state, form);
         ui.addStep = ui.addStep + 1;
         return render(state, {});
