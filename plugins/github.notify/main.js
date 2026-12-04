@@ -51,6 +51,19 @@ const ROW_R = 48;
 // 分页：列表只渲染当前页，控制整张画布的文字总量（宿主上限约 2000 字）
 const PAGE_NOTIF = 8;
 const PAGE_REPO = 6;
+// ── 系统提醒卡：单条 3 行；多条前 2 条各 2 行，末行写「还有 N 条」──
+// 宿主详情面板宽度有限，按 15px 估算每行不超过 430px；单条长标题最多折成 3 行。
+const NOTICE_TITLE_MAX = 24;
+const NOTICE_LINE_SIZE = 15;
+const NOTICE_LINE_MAX_W = 430;
+const NOTICE_SINGLE_TITLE_LINES = 3;
+const NOTICE_MULTI_ITEMS = 2;
+// 正文按「行宽」折行只能保证单行不溢出，整段仍可能越过宿主的 120 字上限（真实长标题
+// 三条就 140 字以上）。超限的提醒会被判不合规，而 seen 基线在同一轮已经推进，
+// 这批通知就永久丢了，所以拼完必须再按总字数收一次口。
+const NOTICE_BODY_MAX = 120;
+// 折行时别让「，。」这类收尾标点跑到下一行开头：把上一行最后一个字符带下去。
+const NOTICE_CLOSE_PUNCT = "，。！？；：、）】》」』…";
 
 // ── 字号角色（只有 4 档：15 / 12 / 10 / 10，辅助信息也用 meta 档，靠字重和颜色分层） ──
 const T_TITLE = 15;   // 页面标题
@@ -96,6 +109,79 @@ function singleLine(v) {
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+// 提醒正文按「像素宽度」截断：宿主详情面板不是等宽字体，按字数截会让中文行过长。
+function clipNoticeLine(v) {
+  const text = singleLine(v);
+  if (!text) return "";
+  if (textW(text, NOTICE_LINE_SIZE) <= NOTICE_LINE_MAX_W) return text;
+  let out = "";
+  let w = 0;
+  // 给末尾的「…」留一个字宽
+  for (const ch of text) {
+    const cw = ch.codePointAt(0) > 0x2E7F ? NOTICE_LINE_SIZE : NOTICE_LINE_SIZE * 0.56;
+    if (w + cw > NOTICE_LINE_MAX_W - NOTICE_LINE_SIZE) break;
+    out += ch;
+    w += cw;
+  }
+  return (out || [...text][0] || "") + "…";
+}
+// 单条通知的标题允许折行：先按面板宽度换行，超过上限才在最后一行加「…」。
+function wrapNoticeLines(v, maxLines) {
+  const text = singleLine(v);
+  if (!text) return [];
+  const lines = [];
+  let cur = "";
+  let w = 0;
+  for (const ch of text) {
+    const cw = ch.codePointAt(0) > 0x2E7F ? NOTICE_LINE_SIZE : NOTICE_LINE_SIZE * 0.56;
+    if (w + cw > NOTICE_LINE_MAX_W && cur) {
+      if (NOTICE_CLOSE_PUNCT.indexOf(ch) >= 0) {
+        const chars = [...cur];
+        const last = chars.pop();
+        if (chars.length) {
+          lines.push(chars.join(""));
+          cur = last + ch;
+          w = textW(last, NOTICE_LINE_SIZE) + cw;
+          continue;
+        }
+      }
+      lines.push(cur);
+      cur = ch;
+      w = cw;
+    } else {
+      cur += ch;
+      w += cw;
+    }
+  }
+  if (cur) lines.push(cur);
+  // 折行可能把空格留在行首/行尾（英文标题尤其明显）：清掉再判断行数。
+  const cleaned = lines.map(function (line) { return singleLine(line); }).filter(Boolean);
+  if (cleaned.length <= maxLines) return cleaned;
+  const kept = cleaned.slice(0, maxLines);
+  kept[kept.length - 1] = clipNoticeLine(kept[kept.length - 1] + "…");
+  return kept;
+}
+// 按总字数给整段正文收口：整行放得下就整行保留，放不下的那行截断收尾，后面的行丢掉。
+// 行间换行符也算 1 字，与宿主计数口径一致。
+function fitBody(lines, max) {
+  const out = [];
+  let used = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const arr = [...String(lines[i] ?? "")];
+    if (!arr.length) continue;
+    const nl = out.length ? 1 : 0;
+    if (used + arr.length + nl <= max) {
+      out.push(arr.join(""));
+      used += arr.length + nl;
+      continue;
+    }
+    // 这一行放不下：留 1 字给末尾的「…」，能塞多少塞多少，然后停
+    const room = max - used - nl - 1;
+    if (room > 0) out.push(arr.slice(0, room).join("") + "…");
+    break;
+  }
+  return out.join("\n");
 }
 // 宿主的 HTTP 错误有时只给 status，不给正文；message / error 是唯一能拿到原因的两个字段
 // （同类插件 jackson.github-feed 也是这么读的）。拿不到就返回空，交给后面的兜底文案。
@@ -618,6 +704,47 @@ function mergeDeltas(a, b) {
   return merged;
 }
 
+// 系统提醒的标题/正文。宿主 notice 只有标题和正文两个格子，不能加按钮/链接；
+// 这里只做纯文本：单条 3 行，多条前 2 条各 2 行 + 「还有 N 条」。
+function noticeMeta(it, state) {
+  return [
+    typeLabel(it.type),
+    reasonMeta(it.reason).label,
+    relTime(it.time, state.now, state.tzOff)
+  ].filter(Boolean).join(" · ");
+}
+function buildNoticeContent(items, state) {
+  const single = items.length === 1;
+  const title = single
+    ? (clip(items[0].title, NOTICE_TITLE_MAX) || "新 GitHub 通知")
+    : items.length + " 条新 GitHub 通知";
+  let lines = [];
+  // 「还有 N 条」是这批通知还有更多的唯一线索，先给它留好位置，免得被总字数收口吃掉
+  let tail = "";
+  if (single) {
+    const it = items[0];
+    const titleLines = wrapNoticeLines(it.title, NOTICE_SINGLE_TITLE_LINES);
+    titleLines.forEach(function (line) { if (line) lines.push(line); });
+    [it.repo, noticeMeta(it, state)].forEach(function (v) {
+      const line = clipNoticeLine(v);
+      if (line) lines.push(line);
+    });
+  } else {
+    items.slice(0, NOTICE_MULTI_ITEMS).forEach(function (it) {
+      const titleLine = clipNoticeLine(it.title);
+      const repoLine = clipNoticeLine(it.repo);
+      if (titleLine) lines.push(titleLine);
+      if (repoLine) lines.push(repoLine);
+    });
+    if (items.length > NOTICE_MULTI_ITEMS) {
+      tail = "还有 " + (items.length - NOTICE_MULTI_ITEMS) + " 条";
+    }
+  }
+  const budget = tail ? NOTICE_BODY_MAX - [...tail].length - 1 : NOTICE_BODY_MAX;
+  const head = fitBody(lines, budget);
+  return { title: title, body: tail ? (head ? head + "\n" + tail : tail) : head };
+}
+
 function text(value, x, y, size, options) {
   return Object.assign({ text: String(value), at: [x, y], size: size }, options || {});
 }
@@ -1039,16 +1166,16 @@ function refresh(input) {
   let notice;
   let pendingOut = notifyRepo ? pendingDeltas : null;
   if (newItems.length) {
-    const top = newItems.slice(0, 3).map(function (it) { return clip(it.repo + " · " + it.title, 38); });
     const lead = newItems[0];
     // 通知 ID 也要带「活动版本」：宿主会按 notice.id 去重，
     // 同一线程 updated_at 变化时，只换线程 ID 的 ID 会被宿主吞掉，所以加上更新时间的时间戳
     const leadMs = Date.parse(String(lead.time || ""));
     const leadVer = Number.isFinite(leadMs) ? String(leadMs) : "0";
+    const content = buildNoticeContent(newItems, state);
     notice = {
       id: "gh-" + String(lead.id).slice(0, 40) + "-" + leadVer,
-      title: newItems.length + " 条新 GitHub 通知",
-      body: top.join("\n")
+      title: content.title,
+      body: content.body
     };
     if (notifyRepo && deltas.length) pendingOut = mergeDeltas(pendingOut, serializeDeltas(deltas));
   } else if (notifyRepo && deltas.length) {
