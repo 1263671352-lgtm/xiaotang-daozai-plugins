@@ -47,8 +47,13 @@ const PROBLEM_URL = /^https:\/\/(leetcode\.cn|leetcode\.com)\/problems\/([a-z0-9
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const THEME = {
     hot: {accent: "#5B9BFF", hover: "#74ABFF", tint: "#5B9BFF22", border: "#5B9BFF45"},
-    custom: {accent: "#A47CF3", hover: "#B997F8", tint: "#A47CF322", border: "#A47CF345"}
+    custom: {accent: "#A47CF3", hover: "#B997F8", tint: "#A47CF322", border: "#A47CF345"},
+    freq: {accent: "#E87B35", hover: "#F29050", tint: "#E87B3522", border: "#E87B3555"}
 };
+
+function themeFor(tab) {
+    return tab === "custom" ? THEME.custom : tab === "freq" ? THEME.freq : THEME.hot;
+}
 const FIELD_STYLES = {
     "输入": {color: "#5B9BFF", bg: "#5B9BFF14", border: "#5B9BFF38"},
     "输出": {color: "#34C78A", bg: "#34C78A14", border: "#34C78A38"},
@@ -277,6 +282,27 @@ function customTopicsFor(custom) {
     return ["全部", ...folders];
 }
 
+function freqQuestionsFor(bundled, custom, starredSlugs) {
+    const bySlug = new Map();
+    for (const q of [...bundled, ...custom]) bySlug.set(q.slug, q);
+    const out = [];
+    const seen = new Set();
+    for (const slug of starredSlugs) {
+        if (seen.has(slug)) continue;
+        const q = bySlug.get(slug);
+        if (q) {
+            seen.add(slug);
+            out.push(q);
+        }
+    }
+    return out;
+}
+
+function freqTopicsFor(freqQuestions) {
+    const cats = [...new Set(freqQuestions.map(q => (typeof q.category === "string" && q.category.trim()) ? q.category.trim() : "默认"))];
+    return ["全部高频", ...cats];
+}
+
 function textHash(str) {
     let h = 2166136261;
     const s = String(str ?? "");
@@ -305,8 +331,11 @@ function init(input) {
     }
     const topics = [...new Set(bundled.map(question => question.category))];
     const customTopics = customTopicsFor(custom);
+    const starredSlugs = Array.isArray(saved.starredSlugs) ? [...new Set(saved.starredSlugs.filter(s => typeof s === "string" && s))] : [];
+    const freqQuestions = freqQuestionsFor(bundled, custom, starredSlugs);
+    const freqTopics = freqTopicsFor(freqQuestions);
     const ui = saved.ui ?? {};
-    const defaultTab = settings.default_tab === "custom" ? "custom" : "hot";
+    const defaultTab = ["hot", "custom", "freq"].includes(settings.default_tab) ? settings.default_tab : "hot";
     const defaultLanguage = languageId(settings.default_language || "python") === "text" ? "python" : languageId(settings.default_language);
     const openNoteFirst = settings.open_note_first === true || settings.open_note_first === "true";
     const pinnedMode = ["current", "idea", "progress", "rotate", "off"].includes(settings.pinned_mode)
@@ -314,9 +343,10 @@ function init(input) {
     const pinnedShowStatus = settings.pinned_show_status !== "false" && settings.pinned_show_status !== false;
     const focusPush = settings.focus_push !== "false" && settings.focus_push !== false;
     const settingChanged = saved.lastDefaultTab && saved.lastDefaultTab !== defaultTab;
-    const initialTab = settingChanged ? defaultTab : ((ui.tab === "custom" || ui.tab === "hot") ? ui.tab : defaultTab);
+    const initialTab = settingChanged ? defaultTab : (["hot", "custom", "freq"].includes(ui.tab) ? ui.tab : defaultTab);
     return {
         saved, bundled, custom, lastSourceHash, topics, customTopics,
+        starredSlugs, freqQuestions, freqTopics,
         defaultTab,
         defaultLanguage,
         openNoteFirst,
@@ -332,6 +362,7 @@ function init(input) {
             tab: initialTab,
             topic: topics.includes(ui.topic) ? ui.topic : topics[0],
             customTopic: customTopics.includes(ui.customTopic) ? ui.customTopic : "全部",
+            freqTopic: freqTopics.includes(ui.freqTopic) ? ui.freqTopic : "全部高频",
             page: settingChanged ? 0 : (ui.page ?? 0),
             slug: settingChanged ? null : ((saved.ui ? ui.slug : saved.selectedSlug) ?? null),
             mode: settingChanged ? "browse" : (ui.mode ?? "browse"),
@@ -360,6 +391,10 @@ function visibleQuestions(state) {
         if (state.ui.customTopic === "全部") return state.custom;
         return state.custom.filter(q => ((q.category && q.category.trim()) || "默认") === state.ui.customTopic);
     }
+    if (state.ui.tab === "freq") {
+        if (state.ui.freqTopic === "全部高频") return state.freqQuestions;
+        return state.freqQuestions.filter(q => ((q.category && q.category.trim()) || "默认") === state.ui.freqTopic);
+    }
     return state.bundled.filter(question => question.category === state.ui.topic);
 }
 
@@ -378,9 +413,9 @@ function selection(state) {
 
 function sidebar(nodes, state, context) {
     const {ui} = state;
-    const hot = ui.tab === "hot";
-    const theme = hot ? THEME.hot : THEME.custom;
-    const activeTopic = hot ? ui.topic : ui.customTopic;
+    const theme = themeFor(ui.tab);
+    const activeTopic = ui.tab === "hot" ? ui.topic : ui.tab === "custom" ? ui.customTopic : ui.freqTopic;
+    const starredSet = new Set(state.starredSlugs);
     const ty = PANEL_TOP + PAD;
     if (activeTopic) {
         nodes.push({
@@ -394,6 +429,7 @@ function sidebar(nodes, state, context) {
     for (const [index, question] of context.list.entries()) {
         const y = firstRowY + index * 28;
         const selected = question.slug === ui.slug;
+        const showStar = ui.tab !== "freq" && starredSet.has(question.slug);
         nodes.push(panel([LEFT_X, y, LEFT_INNER_W, 25], selected ? theme.tint : "#00000000", {
             r: 6,
             hit: {action: "row-" + index},
@@ -407,9 +443,14 @@ function sidebar(nodes, state, context) {
             size: 10,
             weight: selected ? 650 : 500,
             fill: selected ? theme.accent : COLOR.text,
-            max_width: LEFT_INNER_W - (selected ? 15 : 11),
+            max_width: LEFT_INNER_W - (selected ? 15 : 11) - (showStar ? 12 : 0),
             lines: 1
         }));
+        if (showStar) {
+            nodes.push(label("★", LEFT_X + LEFT_INNER_W - 7, y + 16, {
+                align: "center", size: 9.5, fill: THEME.freq.accent
+            }));
+        }
     }
     if (context.count > 1) {
         if (ui.page > 0) {
@@ -486,10 +527,13 @@ function body(nodes, content, end, scrollId, x = CONTENT_X, width = CONTENT_W, t
     }
 }
 
-function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDelete = false) {
+function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete = false, isStarred = false) {
     const content = [];
-    const theme = isCustom ? THEME.custom : THEME.hot;
-    const rightBadgeW = isCustom ? (confirmDelete ? 96 : (hasNote ? 126 : 74)) : (hasNote ? 52 : 0);
+    const isCustom = tab === "custom";
+    const theme = themeFor(tab);
+    const rightBadgeW = isCustom
+        ? (confirmDelete ? 96 : (hasNote ? 152 : 100))
+        : (hasNote ? 78 : 26);
     content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 13, {
         size: 14.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
     }));
@@ -502,21 +546,35 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
             panel([cancelX, BODY_TOP - 1, 36, 19], COLOR.line, {r: 4, hit: {action: "cancel-delete-custom"}, hover: {fill: COLOR.hover}}),
             label("取消", cancelX + 18, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: COLOR.muted})
         );
-    } else if (isCustom) {
-        const delX = CONTENT_X + CONTENT_W - 34;
-        const editX = CONTENT_X + CONTENT_W - 72;
+    } else {
+        if (isCustom) {
+            const delX = CONTENT_X + CONTENT_W - 34;
+            const editX = CONTENT_X + CONTENT_W - 72;
+            content.push(
+                panel([editX, BODY_TOP - 1, 34, 19], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
+                label("编辑", editX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: theme.accent}),
+                panel([delX, BODY_TOP - 1, 34, 19], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
+                label("删除", delX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: "#FF8787"})
+            );
+        }
+        if (hasNote) {
+            const bx = CONTENT_X + CONTENT_W - (isCustom ? 126 : 50);
+            content.push(
+                panel([bx, BODY_TOP - 1, 50, 19], "#34C78A28", {r: 4}),
+                label("已写思路", bx + 25, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
+            );
+        }
+        const starX = CONTENT_X + CONTENT_W - (isCustom ? (hasNote ? 152 : 98) : (hasNote ? 76 : 22));
         content.push(
-            panel([editX, BODY_TOP - 1, 34, 19], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
-            label("编辑", editX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: theme.accent}),
-            panel([delX, BODY_TOP - 1, 34, 19], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
-            label("删除", delX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: "#FF8787"})
-        );
-    }
-    if (hasNote && !(isCustom && confirmDelete)) {
-        const bx = CONTENT_X + CONTENT_W - (isCustom ? 126 : 50);
-        content.push(
-            panel([bx, BODY_TOP - 1, 50, 19], "#34C78A28", {r: 4}),
-            label("已写思路", bx + 25, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
+            panel([starX, BODY_TOP - 1, 22, 19], isStarred ? THEME.freq.tint : COLOR.line, {
+                r: 4,
+                hit: {action: "toggle-freq"},
+                hover: {fill: isStarred ? THEME.freq.border : COLOR.hover},
+                ...(isStarred ? {stroke: THEME.freq.border, width: 1} : {})
+            }),
+            label(isStarred ? "★" : "☆", starX + 11, BODY_TOP + 12.5, {
+                align: "center", size: 11, weight: 700, fill: isStarred ? THEME.freq.accent : COLOR.muted
+            })
         );
     }
     let y = BODY_TOP + 32;
@@ -1056,11 +1114,12 @@ function importBody(nodes, state, form = {}, alert = "") {
 }
 
 function topicMenu(nodes, state) {
-    const hot = state.ui.tab === "hot";
-    const theme = hot ? THEME.hot : THEME.custom;
-    const list = hot ? state.topics : state.customTopics;
-    const current = hot ? state.ui.topic : state.ui.customTopic;
-    nodes.push(label(hot ? "选择专题" : "选择文件夹", CONTENT_X, BODY_TOP + 12, {size: 13.5, weight: 700}));
+    const tab = state.ui.tab;
+    const theme = themeFor(tab);
+    const list = tab === "hot" ? state.topics : tab === "custom" ? state.customTopics : state.freqTopics;
+    const current = tab === "hot" ? state.ui.topic : tab === "custom" ? state.ui.customTopic : state.ui.freqTopic;
+    const heading = tab === "hot" ? "选择专题" : tab === "custom" ? "选择文件夹" : "筛选高频分类";
+    nodes.push(label(heading, CONTENT_X, BODY_TOP + 12, {size: 13.5, weight: 700}));
     const content = [];
     let y = BODY_TOP + 22;
     for (const [index, topic] of list.entries()) {
@@ -1081,14 +1140,14 @@ function topicMenu(nodes, state) {
 
 function topBar(nodes, state) {
     const tabX = 8;
-    const tabW = 128;
-    const tabs = [["hot", "Hot 100"], ["custom", "自选题"]];
+    const tabW = 174;
+    const tabs = [["hot", "Hot 100"], ["custom", "自选题"], ["freq", "高频"]];
     const segW = tabW / tabs.length;
     nodes.push(panel([tabX, 0, tabW, 23], COLOR.panel, {r: 7}));
     tabs.forEach(([key, title], idx) => {
         const left = tabX + idx * segW;
         const active = state.ui.tab === key;
-        const t = key === "hot" ? THEME.hot : THEME.custom;
+        const t = themeFor(key);
         nodes.push({
             id: "tab-" + key,
             rect: [left + 1.5, 1.5, segW - 3, 20],
@@ -1112,6 +1171,14 @@ function topBar(nodes, state) {
         }
         nodes.push(label(`已写 ${written} / ${state.bundled.length}`, 379, 15, {
             align: "right", size: 10, weight: 600, fill: COLOR.success
+        }));
+    } else if (state.ui.tab === "freq") {
+        let written = 0;
+        for (const q of state.freqQuestions) {
+            if (noteFor(state, q)) written++;
+        }
+        nodes.push(label(state.freqQuestions.length ? `已写 ${written} / ${state.freqQuestions.length}` : "共 0 题", 379, 15, {
+            align: "right", size: 10, weight: 600, fill: THEME.freq.accent
         }));
     } else {
         nodes.push(
@@ -1273,11 +1340,14 @@ function render(state, form = state.ui.draft ?? {}, alert) {
         } else if (ui.mode === "note" && note) {
             noteBody(nodes, question, note, questionIndex);
         } else if (question) {
-            questionBody(nodes, question, questionIndex, ui.mode, Boolean(note), ui.tab === "custom", ui.confirmDelete === question.slug);
+            questionBody(nodes, question, questionIndex, ui.mode, Boolean(note), ui.tab, ui.confirmDelete === question.slug, state.starredSlugs.includes(question.slug));
         } else {
-            nodes.push(label(ui.tab === "custom" ? "还没有自选题" : "题库暂为空", CONTENT_X, BODY_TOP + 13, {size: 14, weight: 700}));
+            const emptyTitle = ui.tab === "custom" ? "还没有自选题" : ui.tab === "freq" ? "还没有高频标记" : "题库暂为空";
+            nodes.push(label(emptyTitle, CONTENT_X, BODY_TOP + 13, {size: 14, weight: 700}));
             if (ui.tab === "custom") {
-                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴单题 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10, lineHeight: 15, fill: COLOR.muted});
+                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴单题 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
+            } else if (ui.tab === "freq") {
+                paragraph(nodes, "在 Hot 100 或自选题的题面右上角点击 ☆，即可将题目标记加入高频清单，思路笔记自动同步。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
             }
         }
     }
@@ -1289,6 +1359,7 @@ function render(state, form = state.ui.draft ?? {}, alert) {
         storage: {
             ...state.saved,
             customQuestions: state.custom,
+            starredSlugs: state.starredSlugs,
             lastSourceHash: state.lastSourceHash,
             lastDefaultTab: state.defaultTab,
             lastFocusId: state.lastFocusId,
@@ -1350,14 +1421,21 @@ function saveAdd(state, form) {
     }
     if (editingSlug) {
         state.custom = state.custom.map(q => q.slug === editingSlug ? candidate : q);
-        if (candidate.slug !== editingSlug && Object.prototype.hasOwnProperty.call(state.notes, editingSlug)) {
-            state.notes = {...state.notes, [candidate.slug]: state.notes[editingSlug]};
-            delete state.notes[editingSlug];
+        if (candidate.slug !== editingSlug) {
+            if (Object.prototype.hasOwnProperty.call(state.notes, editingSlug)) {
+                state.notes = {...state.notes, [candidate.slug]: state.notes[editingSlug]};
+                delete state.notes[editingSlug];
+            }
+            if (state.starredSlugs.includes(editingSlug)) {
+                state.starredSlugs = state.starredSlugs.map(s => s === editingSlug ? candidate.slug : s);
+            }
         }
     } else {
         state.custom = [...state.custom, candidate];
     }
     state.customTopics = customTopicsFor(state.custom);
+    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+    state.freqTopics = freqTopicsFor(state.freqQuestions);
     Object.assign(state.ui, {
         tab: "custom",
         customTopic: "全部",
@@ -1404,10 +1482,22 @@ function action(input) {
     if (id !== "delete-custom") ui.confirmDelete = null;
     if (id === "commit") return save(state, form, question);
     if (id === "commit-add" && ui.mode === "add") return saveAdd(state, form);
-    if (id === "hot" || id === "custom") {
+    if (id === "hot" || id === "custom" || id === "freq") {
         if (ui.tab !== id) {
             Object.assign(ui, {tab: id, page: 0, slug: null});
             syncBrowseMode(state);
+        }
+    } else if (id === "toggle-freq" && question) {
+        const exists = state.starredSlugs.includes(question.slug);
+        state.starredSlugs = exists
+            ? state.starredSlugs.filter(s => s !== question.slug)
+            : [...state.starredSlugs, question.slug];
+        state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+        state.freqTopics = freqTopicsFor(state.freqQuestions);
+        if (!state.freqTopics.includes(ui.freqTopic)) ui.freqTopic = "全部高频";
+        if (exists && ui.tab === "freq") {
+            ui.slug = null;
+            ui.mode = "browse";
         }
     } else if (id === "add" || id === "import") {
         if (ui.mode !== "add" && ui.mode !== "import") {
@@ -1463,6 +1553,8 @@ function action(input) {
         }
         state.custom = [...state.custom, ...info.ready];
         state.customTopics = customTopicsFor(state.custom);
+    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+    state.freqTopics = freqTopicsFor(state.freqQuestions);
         Object.assign(ui, {
             tab: "custom",
             customTopic: "全部",
@@ -1478,8 +1570,12 @@ function action(input) {
         ui.confirmDelete = null;
     } else if (id === "confirm-delete-custom" && ui.tab === "custom" && question) {
         state.custom = state.custom.filter(q => q.slug !== question.slug);
+        state.starredSlugs = state.starredSlugs.filter(s => s !== question.slug);
         state.customTopics = customTopicsFor(state.custom);
+        state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+        state.freqTopics = freqTopicsFor(state.freqQuestions);
         if (!state.customTopics.includes(ui.customTopic)) ui.customTopic = "全部";
+        if (!state.freqTopics.includes(ui.freqTopic)) ui.freqTopic = "全部高频";
         ui.confirmDelete = null;
         ui.slug = null;
         ui.page = 0;
@@ -1487,11 +1583,12 @@ function action(input) {
     } else if (id === "topics") {
         ui.mode = ui.mode === "topics" ? "browse" : "topics";
     } else if (id.startsWith("topic-") && ui.mode === "topics") {
-        const list = ui.tab === "hot" ? state.topics : state.customTopics;
+        const list = ui.tab === "hot" ? state.topics : ui.tab === "custom" ? state.customTopics : state.freqTopics;
         const topic = list[Number(id.slice(6))];
         if (topic) {
             if (ui.tab === "hot") ui.topic = topic;
-            else ui.customTopic = topic;
+            else if (ui.tab === "custom") ui.customTopic = topic;
+            else ui.freqTopic = topic;
             Object.assign(ui, {slug: null, page: 0});
             syncBrowseMode(state);
         }

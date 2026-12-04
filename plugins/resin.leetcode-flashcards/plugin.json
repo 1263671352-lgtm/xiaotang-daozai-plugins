@@ -95,6 +95,10 @@
         {
           "value": "custom",
           "label": "自选题"
+        },
+        {
+          "value": "freq",
+          "label": "高频"
         }
       ]
     },
