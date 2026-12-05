@@ -168,14 +168,18 @@ function textAdvance(char, size) {
     return size * 0.58;
 }
 
-function wrap(text, maxWidth, size) {
-    return text.split("\n").flatMap(line => {
+function wrap(text, maxWidth, size, options = {}) {
+    const firstWidth = maxWidth;
+    const nextWidth = options.nextWidth ?? maxWidth;
+    const scale = (options.weight ?? 400) >= 600 ? 1.06 : 1;
+    return text.split("\n").flatMap((line, lineIdx) => {
         const lines = [];
         let current = "";
         let width = 0;
+        let limit = lineIdx === 0 ? firstWidth : nextWidth;
         for (const char of line) {
-            const nextWidth = textAdvance(char, size);
-            if (current && width + nextWidth > maxWidth) {
+            const charWidth = textAdvance(char, size) * scale;
+            if (current && width + charWidth > limit) {
                 // 尽量在空格处断行，避免把英文单词（如 target）拦腰截断。
                 if (/[A-Za-z0-9_]/.test(char)) {
                     const spaceIdx = current.lastIndexOf(" ");
@@ -183,19 +187,21 @@ function wrap(text, maxWidth, size) {
                         const head = current.slice(0, spaceIdx);
                         const tail = current.slice(spaceIdx + 1) + char;
                         lines.push(head);
+                        limit = nextWidth;
                         current = tail;
                         width = 0;
-                        for (const c of current) width += textAdvance(c, size);
+                        for (const c of current) width += textAdvance(c, size) * scale;
                         continue;
                     }
                 }
                 lines.push(current);
+                limit = nextWidth;
                 current = char === " " ? "" : char;
-                width = current ? nextWidth : 0;
+                width = current ? charWidth : 0;
                 continue;
             }
             current += char;
-            width += nextWidth;
+            width += charWidth;
         }
         lines.push(current);
         return lines;
@@ -438,31 +444,54 @@ function sidebar(nodes, state, context) {
         nodes.push(lineIcon(`M${LEFT_X + LEFT_INNER_W - 13} ${ty + 9.5} L${LEFT_X + LEFT_INNER_W - 9.5} ${ty + 13} L${LEFT_X + LEFT_INNER_W - 6} ${ty + 9.5}`, theme.accent, 1.3));
     }
     const firstRowY = ty + 27;
+    const listBottom = context.count > 1 ? BODY_BOTTOM : HEIGHT - PAD;
+    const listNodes = [];
+    let y = firstRowY;
     for (const [index, question] of context.list.entries()) {
-        const y = firstRowY + index * 28;
         const selected = question.slug === ui.slug;
         const showStar = ui.tab !== "freq" && starredSet.has(question.slug);
-        nodes.push(panel([LEFT_X, y, LEFT_INNER_W, 25], selected ? theme.tint : "#00000000", {
+        const textX = LEFT_X + (selected ? 11 : 7);
+        const weight = selected ? 650 : 500;
+        const lineHeight = 13.5;
+        const nextLineW = LEFT_INNER_W - (selected ? 15 : 11);
+        const firstLineW = nextLineW - (showStar ? 12 : 0);
+        const lines = wrap(titleFor(question), firstLineW, 10, {nextWidth: nextLineW, weight});
+        const rowH = lines.length === 1 ? 25 : 10 + lines.length * lineHeight;
+        listNodes.push(panel([LEFT_X, y, LEFT_INNER_W, rowH], selected ? theme.tint : "#00000000", {
             r: 6,
             hit: {action: "row-" + index},
             hover: selected ? undefined : {fill: COLOR.hover}
         }));
         if (selected) {
-            nodes.push(panel([LEFT_X + 4, y + 5, 3, 15], theme.accent, {r: 1.5}));
+            listNodes.push(panel([LEFT_X + 4, y + 5, 3, rowH - 10], theme.accent, {r: 1.5}));
         }
-        const textX = LEFT_X + (selected ? 11 : 7);
-        nodes.push(label(titleFor(question), textX, y + 16, {
-            size: 10,
-            weight: selected ? 650 : 500,
-            fill: selected ? theme.accent : COLOR.text,
-            max_width: LEFT_INNER_W - (selected ? 15 : 11) - (showStar ? 12 : 0),
-            lines: 1
-        }));
+        const baseY = lines.length === 1 ? y + 16 : y + 14.5;
+        for (const [li, line] of lines.entries()) {
+            if (line) {
+                listNodes.push(label(line, textX, baseY + li * lineHeight, {
+                    size: 10,
+                    weight,
+                    fill: selected ? theme.accent : COLOR.text
+                }));
+            }
+        }
         if (showStar) {
-            nodes.push(label("★", LEFT_X + LEFT_INNER_W - 7, y + 16, {
+            listNodes.push(label("★", LEFT_X + LEFT_INNER_W - 7, baseY, {
                 align: "center", size: 9.5, fill: THEME.freq.accent
             }));
         }
+        y += rowH + 3;
+    }
+    const listEnd = y > firstRowY ? y - 3 : firstRowY;
+    if (listEnd > listBottom) {
+        nodes.push({
+            id: "sidebar-" + ui.tab + "-" + ui.page,
+            clip: [LEFT_X, firstRowY, LEFT_INNER_W, listBottom - firstRowY],
+            scroll: {axis: "y", content: listEnd - firstRowY + 4},
+            group: scrollContent(listNodes, LEFT_X, LEFT_INNER_W)
+        });
+    } else {
+        nodes.push(...listNodes);
     }
     if (context.count > 1) {
         if (ui.page > 0) {
@@ -546,9 +575,19 @@ function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete 
     const rightBadgeW = isCustom
         ? (confirmDelete ? 96 : (hasNote ? 134 : 100))
         : (hasNote ? 78 : 26);
-    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 13, {
-        size: 14.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
-    }));
+    const titleSize = 14;
+    const titleLineHeight = 19;
+    const titleLines = wrap(titleFor(question), CONTENT_W - rightBadgeW - 6, titleSize, {
+        nextWidth: CONTENT_W,
+        weight: 700
+    });
+    for (const [li, line] of titleLines.entries()) {
+        if (line) {
+            content.push(label(line, CONTENT_X, BODY_TOP + 13 + li * titleLineHeight, {
+                size: titleSize, weight: 700
+            }));
+        }
+    }
     if (isCustom && confirmDelete) {
         const cancelX = CONTENT_X + CONTENT_W - 36;
         const confirmX = CONTENT_X + CONTENT_W - 94;
@@ -590,7 +629,7 @@ function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete 
             })
         );
     }
-    let y = BODY_TOP + 32;
+    let y = BODY_TOP + 32 + (titleLines.length - 1) * titleLineHeight;
     if (isCustom && confirmDelete) {
         const tipText = hasNote
             ? "删除后将保留已有思路，再次导入同题可自动恢复"
@@ -928,12 +967,22 @@ function renderMarkdown(content, markdown, x, startY, width, options = {}) {
 
 function noteBody(nodes, question, note, index) {
     const content = [];
-    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 12, {
-        size: 13.5, weight: 700, max_width: CONTENT_W - 68, lines: 1
-    }));
+    const titleSize = 13.5;
+    const titleLineHeight = 18;
+    const titleLines = wrap(titleFor(question), CONTENT_W - 70, titleSize, {
+        nextWidth: CONTENT_W,
+        weight: 700
+    });
+    for (const [li, line] of titleLines.entries()) {
+        if (line) {
+            content.push(label(line, CONTENT_X, BODY_TOP + 12 + li * titleLineHeight, {
+                size: titleSize, weight: 700
+            }));
+        }
+    }
     content.push(...button("题目要求", CONTENT_X + CONTENT_W - 64, BODY_TOP - 2, 64, "requirements", "neutral", {height: 20, size: 9.5}));
     const md = noteToMarkdown(note);
-    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 34, CONTENT_W);
+    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 34 + (titleLines.length - 1) * titleLineHeight, CONTENT_W);
     body(nodes, content, y, "note-" + index);
     nodes.push(
         ...button("编辑思路", CONTENT_X, FOOTER_Y, 108, "edit", "primary"),
