@@ -218,7 +218,7 @@ function mergeRoles(bundled, custom, removed) {
     return [...set];
 }
 
-function wrapLines(text, maxChars = 19) {
+function wrapLines(text, maxChars = 19, firstLineMax = maxChars) {
     const out = [];
     for (const rawLine of String(text ?? "").split("\n")) {
         if (!rawLine) {
@@ -228,8 +228,9 @@ function wrapLines(text, maxChars = 19) {
         let buf = "";
         let weight = 0;
         for (const ch of rawLine) {
+            const limit = out.length === 0 ? firstLineMax : maxChars;
             const w = ch.charCodeAt(0) > 127 ? 1 : 0.55;
-            if (weight + w > maxChars) {
+            if (weight + w > limit) {
                 out.push(buf);
                 buf = ch;
                 weight = w;
@@ -261,7 +262,9 @@ function init(input) {
     const companies = mergeCompanies(bundledCompanies, customCompanies, removedCompanies);
     const roles = mergeRoles(bundledRoles, customRoles, removedRoles);
 
-    const records = Array.isArray(saved.records) ? saved.records : [];
+    const records = Array.isArray(saved.records)
+        ? saved.records.map(r => r?.status === "Offer" && r.group !== "ended" ? { ...r, group: "ended" } : r)
+        : [];
     const ui = {
         tab: saved.ui?.tab === "ended" ? "ended" : "active",
         mode: saved.ui?.mode ?? "browse",
@@ -428,20 +431,20 @@ function drawTopBar(nodes, state) {
             hover: active ? undefined : { fill: COLOR.hover },
             hit: { action: "tab-" + key }
         });
-        nodes.push(label(title, left + segW / 2, 15, {
-            align: "center", size: 9.5, weight: active ? 700 : 500,
+        nodes.push(label(title, left + segW / 2, 15.5, {
+            align: "center", size: 10.5, weight: active ? 700 : 500,
             fill: active ? COLOR.accentInk : COLOR.muted
         }));
     });
 
     nodes.push(
-        ...button("常用选项", 248, 0, 62, "open-config", "neutral", { height: 23, r: 6, size: 9.5 }),
-        ...button("记一场", 315, 0, 64, "open-add", "primary", { height: 23, r: 6, size: 9.5 })
+        ...button("常用选项", 244, 0, 66, "open-config", "neutral", { height: 23, r: 6, size: 10.5 }),
+        ...button("记一场", 315, 0, 64, "open-add", "primary", { height: 23, r: 6, size: 10.5 })
     );
 }
 
 function drawSidebar(nodes, state, list, current) {
-    const rowH = 30;
+    const rowH = 34;
     const topY = BODY_TOP;
     const pages = Math.ceil(list.length / RECORDS_PER_PAGE);
     const page = Math.floor(Math.max(0, list.indexOf(current)) / RECORDS_PER_PAGE);
@@ -452,7 +455,7 @@ function drawSidebar(nodes, state, list, current) {
 
     if (!list.length) {
         nodes.push(label("暂无记录", LEFT_X + LEFT_INNER_W / 2, topY + 24, {
-            align: "center", size: 10, fill: COLOR.muted
+            align: "center", size: 11, fill: COLOR.muted
         }));
         return;
     }
@@ -465,20 +468,20 @@ function drawSidebar(nodes, state, list, current) {
         const barCol = failed ? COLOR.fail : COLOR.accent;
         const staleDays = Math.floor((state.now - (rec.updatedAt || state.now)) / DAY_MS);
         const isStale = rec.group === "active" && staleDays >= state.staleDays;
-        const row = [LEFT_X, y, LEFT_INNER_W, 27];
+        const row = [LEFT_X, y, LEFT_INNER_W, 31];
 
         rows.push(
             panel(row, active ? COLOR.hover : "#00000000", { r: 6 }),
-            panel([LEFT_X, y, LEFT_INNER_W - 24, 27], "#00000000", { hit: { action: "select-" + rec.id } }),
+            panel([LEFT_X, y, LEFT_INNER_W - 24, 31], "#00000000", { hit: { action: "select-" + rec.id } }),
             hoverDelete(row, "del-" + rec.id),
-            { rect: [LEFT_X + 4, y + 6, 3, 15], r: 1.5, fill: barCol },
-            label(`${start + idx + 1}. ${trimStr(rec.company, 24)}`, LEFT_X + 11, y + 12.5, {
-                size: 10.5, weight: active ? 700 : 500,
+            { rect: [LEFT_X + 4, y + 6, 3, 19], r: 1.5, fill: barCol },
+            label(`${start + idx + 1}. ${trimStr(rec.company, 24)}`, LEFT_X + 11, y + 13.5, {
+                size: 11.5, weight: active ? 700 : 500,
                 fill: active ? (failed ? COLOR.fail : COLOR.accent) : COLOR.text,
                 max_width: LEFT_INNER_W - 37
             }),
-            label(`${trimStr(rec.role, 20)} · ${rec.status}${isStale ? " · 久未动" : ""}`, LEFT_X + 11, y + 23, {
-                size: 8.5, fill: isStale ? COLOR.accent : COLOR.muted, max_width: LEFT_INNER_W - 37
+            label(`${trimStr(rec.role, 20)} · ${rec.status}${isStale ? " · 久未动" : ""}`, LEFT_X + 11, y + 26, {
+                size: 9.5, fill: isStale ? COLOR.accent : COLOR.muted, max_width: LEFT_INNER_W - 37
             })
         );
     });
@@ -492,13 +495,13 @@ function drawSidebar(nodes, state, list, current) {
     });
     if (pages > 1) {
         if (page > 0) nodes.push(...button("‹", LEFT_X, FOOTER_Y, 26, "previous-record-page"));
-        nodes.push(label(`${page + 1}/${pages}`, LEFT_W / 2, FOOTER_Y + 15.5, { align: "center", size: 10, fill: COLOR.muted }));
+        nodes.push(label(`${page + 1}/${pages}`, LEFT_W / 2, FOOTER_Y + 15.5, { align: "center", size: 10.5, fill: COLOR.muted }));
         if (page + 1 < pages) nodes.push(...button("›", LEFT_W - PAD - 26, FOOTER_Y, 26, "next-record-page"));
     }
 }
 
 function noteLine(text, y, fill) {
-    if (y <= 1500) return label(text, CONTENT_X + 6, y, { size: 9.5, fill });
+    if (y <= 1500) return label(text, CONTENT_X + 6, y, { size: 11, fill });
     // 旧备注可有数百行。分段平移保持字体坐标在宿主允许范围内。
     return { translate: [0, 1500], group: [noteLine(text, y - 1500, fill)] };
 }
@@ -506,15 +509,15 @@ function noteLine(text, y, fill) {
 function drawDetail(nodes, state, current) {
     if (!current) {
         if (state.ui.tab === "ended") {
-            nodes.push(label("还没有已结束的面试", CONTENT_X, BODY_TOP + 20, { size: 13, weight: 700 }));
+            nodes.push(label("还没有已结束的面试", CONTENT_X, BODY_TOP + 20, { size: 14, weight: 700 }));
             return;
         }
         nodes.push(
-            label("还没有推进中的面试", CONTENT_X, BODY_TOP + 20, { size: 13, weight: 700 }),
-            label("点击右上角「记一场」，直接点选", CONTENT_X, BODY_TOP + 42, { size: 10, fill: COLOR.muted }),
-            label("预设公司与岗位，无需打字即可记录。", CONTENT_X, BODY_TOP + 58, { size: 10, fill: COLOR.muted })
+            label("还没有推进中的面试", CONTENT_X, BODY_TOP + 20, { size: 14, weight: 700 }),
+            label("点击右上角「记一场」，直接点选", CONTENT_X, BODY_TOP + 44, { size: 11, fill: COLOR.muted }),
+            label("预设公司与岗位，无需打字即可记录。", CONTENT_X, BODY_TOP + 62, { size: 11, fill: COLOR.muted })
         );
-        if (!state.records.length) nodes.push(...button("填入示例数据", CONTENT_X, BODY_TOP + 78, 96, "seed-demo", "primary"));
+        if (!state.records.length) nodes.push(...button("填入示例数据", CONTENT_X, BODY_TOP + 82, 102, "seed-demo", "primary", { size: 11 }));
         return;
     }
 
@@ -523,61 +526,62 @@ function drawDetail(nodes, state, current) {
     const badgeCol = isFailed ? COLOR.fail : COLOR.accent;
 
     nodes.push(
-        label(`${trimStr(current.company, 36)} · ${trimStr(current.role, 36)}`, CONTENT_X, BODY_TOP + 13, {
-            size: 12.5, weight: 700, max_width: CONTENT_W - 58
+        label(`${trimStr(current.company, 36)} · ${trimStr(current.role, 36)}`, CONTENT_X, BODY_TOP + 14, {
+            size: 14, weight: 700, max_width: CONTENT_W - 62
         }),
-        panel([CONTENT_X + CONTENT_W - 52, BODY_TOP + 1, 52, 18], badgeBg, { r: 5 }),
-        label(current.status, CONTENT_X + CONTENT_W - 26, BODY_TOP + 13, {
-            align: "center", size: 9.5, weight: 700, fill: badgeCol
+        panel([CONTENT_X + CONTENT_W - 56, BODY_TOP, 56, 20], badgeBg, { r: 5 }),
+        label(current.status, CONTENT_X + CONTENT_W - 28, BODY_TOP + 13.5, {
+            align: "center", size: 10.5, weight: 700, fill: badgeCol
         })
     );
 
-    const timeY = BODY_TOP + 23;
+    const timeY = BODY_TOP + 25;
     const start = (current.startTime || "待约面").replace(/^\d{4}-/, "");
     const timeStr = current.endTime ? `${start}~${current.endTime}` : start;
     nodes.push(
-        panel([CONTENT_X, timeY, CONTENT_W, 22], COLOR.stripTime, {
+        panel([CONTENT_X, timeY, CONTENT_W, 25], COLOR.stripTime, {
             r: 6, hit: { action: "open-edit-time" }, hover: { fill: COLOR.hover }
         }),
-        label("时间", CONTENT_X + 6, timeY + 14.5, { size: 9.5, weight: 700, fill: COLOR.accent }),
-        label(`投 ${shortDate(current.appliedAt)} · ${timeStr}`, CONTENT_X + 34, timeY + 14.5, {
-            size: 9.5, fill: COLOR.text, max_width: CONTENT_W - 60
+        label("时间", CONTENT_X + 6, timeY + 16.5, { size: 11, weight: 700, fill: COLOR.accent }),
+        label(`投 ${shortDate(current.appliedAt)} · ${timeStr}`, CONTENT_X + 37, timeY + 16.5, {
+            size: 11, fill: COLOR.text, max_width: CONTENT_W - 68
         }),
-        label("修改", CONTENT_X + CONTENT_W - 14, timeY + 14.5, { align: "center", size: 8.5, fill: COLOR.muted })
+        label("修改", CONTENT_X + CONTENT_W - 16, timeY + 16.5, { align: "center", size: 9.5, fill: COLOR.muted })
     );
 
     // Clickable rounds strip
-    const roundY = timeY + 26;
+    const roundY = timeY + 29;
     const totalR = rounds(current.totalTechRounds);
     const passed = Math.max(0, Number(current.techPassed) || 0);
+    const isActive = current.group === "active";
     nodes.push(
-        panel([CONTENT_X, roundY, CONTENT_W, 38], COLOR.stripRound, { r: 6 }),
-        label(`轮次 (共${totalR}轮+HR)`, CONTENT_X + 6, roundY + 13, { size: 9.5, weight: 700, fill: COLOR.accent }),
-        ...(!isFailed ? [
-            ...button("-", CONTENT_X + CONTENT_W - 40, roundY + 3, 16, "rounds-dec", "neutral", { height: 14, r: 4, size: 9 }),
-            ...button("+", CONTENT_X + CONTENT_W - 20, roundY + 3, 16, "rounds-inc", "neutral", { height: 14, r: 4, size: 9 })
+        panel([CONTENT_X, roundY, CONTENT_W, 42], COLOR.stripRound, { r: 6 }),
+        label(`轮次 (共${totalR}轮+HR)`, CONTENT_X + 6, roundY + 14.5, { size: 10.5, weight: 700, fill: COLOR.accent }),
+        ...(isActive ? [
+            ...button("-", CONTENT_X + CONTENT_W - 42, roundY + 3, 17, "rounds-dec", "neutral", { height: 16, r: 4, size: 10 }),
+            ...button("+", CONTENT_X + CONTENT_W - 21, roundY + 3, 17, "rounds-inc", "neutral", { height: 16, r: 4, size: 10 })
         ] : [])
     );
 
     const pills = [];
     for (let i = 1; i <= totalR; i++) {
         const done = passed >= i;
-        const active = !isFailed && passed === i - 1 && current.status !== "HR 面" && current.status !== "Offer";
+        const active = isActive && passed === i - 1 && current.status !== "HR 面" && current.status !== "Offer";
         pills.push({ text: `${ROUND_NAMES[i - 1]}面`, done, active, hit: `set-round-${i}` });
     }
-    pills.push({ text: "HR", done: current.status === "Offer", active: current.status === "HR 面", hit: "set-round-hr" });
+    pills.push({ text: "HR", done: current.status === "Offer", active: isActive && current.status === "HR 面", hit: "set-round-hr" });
 
     let px = CONTENT_X + 6;
     const pw = Math.min(34, Math.floor((CONTENT_W - 12 - (pills.length - 1) * 3) / pills.length));
     pills.forEach(p => {
         nodes.push(
-            panel([px, roundY + 19, pw, 15], p.done ? COLOR.accent : (p.active ? COLOR.inverse : COLOR.button), {
+            panel([px, roundY + 21, pw, 17], p.done ? COLOR.accent : (p.active ? COLOR.inverse : COLOR.button), {
                 r: 4,
-                ...(!isFailed ? { hit: { action: p.hit }, hover: { fill: p.done ? COLOR.accentHover : COLOR.hover } } : {}),
+                ...(isActive ? { hit: { action: p.hit }, hover: { fill: p.done ? COLOR.accentHover : COLOR.hover } } : {}),
                 ...(p.active ? { stroke: COLOR.accent, width: 1 } : {})
             }),
-            label(p.text, px + pw / 2, roundY + 29.5, {
-                align: "center", size: 8.5, weight: p.done || p.active ? 700 : 500,
+            label(p.text, px + pw / 2, roundY + 32.5, {
+                align: "center", size: 9.5, weight: p.done || p.active ? 700 : 500,
                 fill: p.done ? COLOR.accentInk : (p.active ? COLOR.accent : COLOR.muted)
             })
         );
@@ -585,21 +589,21 @@ function drawDetail(nodes, state, current) {
     });
 
     // Multi-line Note box (no hover hint popup)
-    const noteY = roundY + 42;
+    const noteY = roundY + 46;
     const noteH = FOOTER_Y - 6 - noteY;
-    const noteText = noteValue(current.note, 300) || "暂无备注，点击右上角「编辑」添加多行面经或提示";
-    const lines = wrapLines(noteText, 21);
-    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 30 + i * 14, current.note ? COLOR.text : COLOR.muted)] : []);
-    const noteContentH = 22 + lines.length * 14 + 6;
+    const noteText = noteValue(current.note, 300) || "暂无备注，点击右上角「编辑」添加面经或提示";
+    const lines = wrapLines(noteText, 18);
+    const noteNodes = lines.flatMap((line, i) => line ? [noteLine(line, noteY + 34 + i * 16, current.note ? COLOR.text : COLOR.muted)] : []);
+    const noteContentH = 24 + lines.length * 16 + 6;
 
     nodes.push(
         panel([CONTENT_X, noteY, CONTENT_W, noteH], isFailed ? COLOR.failBg : COLOR.stripNote, { r: 6 }),
-        label("备注提示（支持换行）", CONTENT_X + 6, noteY + 13.5, {
-            size: 9.5, weight: 700, fill: isFailed ? COLOR.fail : COLOR.accent
+        label("备注提示", CONTENT_X + 6, noteY + 15, {
+            size: 10.5, weight: 700, fill: isFailed ? COLOR.fail : COLOR.accent
         }),
-        ...button("编辑", CONTENT_X + CONTENT_W - 42, noteY + 3, 36, "open-edit-note", "neutral", { height: 15, r: 4, size: 8.5 }),
+        ...button("编辑", CONTENT_X + CONTENT_W - 44, noteY + 3, 38, "open-edit-note", "neutral", { height: 17, r: 4, size: 9.5 }),
         {
-            clip: [CONTENT_X, noteY + 19, CONTENT_W, noteH - 22],
+            clip: [CONTENT_X, noteY + 21, CONTENT_W, noteH - 24],
             ...(noteContentH > noteH ? { scroll: { axis: "y", content: noteContentH } } : {}),
             group: noteNodes
         }
@@ -607,26 +611,24 @@ function drawDetail(nodes, state, current) {
 
     if (current.group === "ended") {
         nodes.push(
-            ...button("恢复到推进中", CONTENT_X, FOOTER_Y, 145, "restore", "primary", { size: 10 }),
-            ...button("删除", CONTENT_X + 151, FOOTER_Y, CONTENT_W - 151, "ask-delete", "danger", { size: 10 })
+            ...button("恢复到推进中", CONTENT_X, FOOTER_Y, 145, "restore", "primary", { size: 11 }),
+            ...button("删除", CONTENT_X + 151, FOOTER_Y, CONTENT_W - 151, "ask-delete", "danger", { size: 11 })
         );
     } else {
-        const nextLabel = current.status === "Offer"
-            ? "已拿 Offer"
-            : current.status === "HR 面"
-                ? "拿到 Offer"
-                : passed >= totalR ? "进入 HR 面" : `通过${ROUND_NAMES[passed]}面`;
-        const showJumpHR = current.status !== "HR 面" && current.status !== "Offer";
+        const nextLabel = current.status === "HR 面"
+            ? "拿到 Offer"
+            : passed >= totalR ? "进入 HR 面" : `通过${ROUND_NAMES[passed]}面`;
+        const showJumpHR = current.status !== "HR 面";
         if (showJumpHR) {
             nodes.push(
-                ...button(nextLabel, CONTENT_X, FOOTER_Y, 108, "advance", "primary", { size: 10 }),
-                ...button("直达HR", CONTENT_X + 113, FOOTER_Y, 56, "jump-hr", "neutral", { size: 9.5 }),
-                ...button("挂了", CONTENT_X + 174, FOOTER_Y, CONTENT_W - 174, "fail", "danger", { size: 10 })
+                ...button(nextLabel, CONTENT_X, FOOTER_Y, 108, "advance", "primary", { size: 11 }),
+                ...button("直达HR", CONTENT_X + 113, FOOTER_Y, 56, "jump-hr", "neutral", { size: 10.5 }),
+                ...button("挂了", CONTENT_X + 174, FOOTER_Y, CONTENT_W - 174, "fail", "danger", { size: 11 })
             );
         } else {
             nodes.push(
-                ...button(nextLabel, CONTENT_X, FOOTER_Y, 168, "advance", "primary", { size: 10 }),
-                ...button("挂了", CONTENT_X + 174, FOOTER_Y, CONTENT_W - 174, "fail", "danger", { size: 10 })
+                ...button(nextLabel, CONTENT_X, FOOTER_Y, 168, "advance", "primary", { size: 11 }),
+                ...button("挂了", CONTENT_X + 174, FOOTER_Y, CONTENT_W - 174, "fail", "danger", { size: 11 })
             );
         }
     }
@@ -715,7 +717,7 @@ function drawAddMode(nodes, state) {
     });
 
     nodes.push(
-        label("备注提示（支持换行）", 16, PANEL_TOP + 114, { size: 9.5, fill: COLOR.muted }),
+        label("备注提示", 16, PANEL_TOP + 114, { size: 9.5, fill: COLOR.muted }),
         panel([16, 150, 355, 64], COLOR.inverse, { r: 7, stroke: COLOR.line }),
         ...button("上一步", 16, FOOTER_Y, 76, "add-step-2", "neutral", { size: 10 }),
         ...button("保存记录", 279, FOOTER_Y, 92, "next-step", "primary", { size: 10 })
@@ -813,39 +815,42 @@ function drawConfigMode(nodes, state) {
         ...button("恢复默认", 295, PANEL_TOP + 8, 76, "cfg-reset", "neutral", { height: 21, r: 6, size: 9 })
     );
 
-    // Input box matching f1 rect [16, 70, 355, 30]
+    // Input box matching f1 rect [68, 66, 303, 26]
     nodes.push(
-        label(isCompanies ? "公司名称" : "岗位名称", 16, PANEL_TOP + 38, { size: 9.5, fill: COLOR.muted }),
-        panel([16, 70, 355, 30], COLOR.inverse, { r: 7, stroke: COLOR.line })
+        label(isCompanies ? "公司名称" : "岗位名称", 16, 83, { size: 10.5, weight: 600, fill: COLOR.muted }),
+        panel([68, 66, 303, 26], COLOR.inverse, { r: 7, stroke: COLOR.line })
     );
 
     if (isCompanies) {
-        nodes.push(label("默认轮数", 16, 120, { size: 9.5, weight: 600 }));
+        nodes.push(label("默认轮数", 16, 112, { size: 10, weight: 600 }));
         ROUND_OPTIONS.forEach((n, i) => {
-            nodes.push(...button(String(n), 66 + i * 22, 106, 20, `cfg-rd-${n}`, state.ui.cfgRounds === n ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
+            nodes.push(...button(String(n), 66 + i * 22, 98, 20, `cfg-rd-${n}`, state.ui.cfgRounds === n ? "primary" : "neutral", { height: 20, r: 5, size: 9.5 }));
         });
-        nodes.push(...button("添加公司", 289, 106, 82, "next-step", "primary", { height: 20, r: 5, size: 9.5 }));
+        nodes.push(...button("添加公司", 289, 98, 82, "next-step", "primary", { height: 20, r: 5, size: 10 }));
     } else {
-        nodes.push(...button("添加岗位", 289, 106, 82, "next-step", "primary", { height: 20, r: 5, size: 9.5 }));
+        nodes.push(...button("添加岗位", 289, 98, 82, "next-step", "primary", { height: 20, r: 5, size: 10 }));
     }
 
     const items = isCompanies ? state.companies : state.roles;
+    const hasFooter = items.length > OPTIONS_PER_PAGE || Boolean(state.ui.cfgMsg?.text);
     drawOptionGrid(nodes, state, items, {
-        id: `options-${state.ui.cfgTab}`, top: 134, height: FOOTER_Y - 140, spacing: 24, pagerX: 293
+        id: `options-${state.ui.cfgTab}`, top: 126, height: (hasFooter ? FOOTER_Y - 6 : HEIGHT - 10) - 126, spacing: 24, pagerX: 293
     }, (item, i, x, y, w) => {
         const text = isCompanies ? `${trimStr(item.name, 24)} (${item.rounds}轮)` : trimStr(item, 24);
         const row = [x, y, w, 20];
         return [
             panel(row, COLOR.button, { r: 5 }),
             hoverDelete(row, isCompanies ? `cfg-del-co-${i}` : `cfg-del-ro-${i}`),
-            label(text, x + 7, y + 13.5, { size: 9, weight: 550, max_width: w - 34 })
+            label(text, x + 7, y + 13.5, { size: 9.5, weight: 550, max_width: w - 34 })
         ];
     });
-    nodes.push(
-        label(state.ui.cfgMsg?.text ?? "鼠标移到选项上，点 × 移除", 16, FOOTER_Y + 15, {
-            size: 9, fill: state.ui.cfgMsg?.ok === false ? COLOR.fail : COLOR.muted, max_width: 267
-        })
-    );
+    if (state.ui.cfgMsg?.text) {
+        nodes.push(
+            label(state.ui.cfgMsg.text, 16, FOOTER_Y + 15, {
+                size: 9.5, fill: state.ui.cfgMsg.ok === false ? COLOR.fail : COLOR.muted, max_width: 267
+            })
+        );
+    }
 
     return {
         state: "idle",
@@ -858,16 +863,15 @@ function drawConfigMode(nodes, state) {
 
 function drawEditNoteMode(nodes, current) {
     nodes.push(
-        label(`编辑备注 · ${current.company}`, 22, 16, { size: 12, weight: 700 }),
-        ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 9.5 }),
-        panel([8, PANEL_TOP, WIDTH - 16, PANEL_H], COLOR.panel, { r: 10 }),
-        panel([16, 56, 355, 156], COLOR.inverse, { r: 8, stroke: COLOR.accent }),
-        ...button("保存备注", 279, FOOTER_Y, 92, "save-note", "primary", { size: 10 })
+        label(`编辑备注 · ${current.company}`, 10, 16, { size: 12.5, weight: 700, max_width: 308 }),
+        ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 10 }),
+        panel([8, PANEL_TOP, WIDTH - 16, FOOTER_Y - 8 - PANEL_TOP], COLOR.panel, { r: 10, stroke: COLOR.line }),
+        ...button("保存备注", 287, FOOTER_Y, 92, "save-note", "primary", { size: 11 })
     );
     return {
         state: "idle",
         label: "编辑备注",
-        fields: [{ key: "note", label: "备注提示（支持换行）", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
+        fields: [{ key: "note", label: "备注提示", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(current.note) }],
         actions: [{ id: "save-note", label: "保存备注" }]
     };
 }
@@ -1215,6 +1219,9 @@ function action(input) {
     } else if (id === "advance" && current) {
         if (current.status === "HR 面") {
             current.status = "Offer";
+            current.group = "ended";
+            state.ui.tab = "ended";
+            state.ui.selectedId = current.id;
         } else if (current.status !== "Offer") {
             if ((current.techPassed || 0) < (current.totalTechRounds || 2)) {
                 current.techPassed = (current.techPassed || 0) + 1;
@@ -1239,7 +1246,9 @@ function action(input) {
         state.ui.tab = "ended";
         state.ui.selectedId = current.id;
     } else if (id === "restore" && current?.group === "ended") {
-        current.status = current.status === "HR 面挂" ? "HR 面" : current.techPassed > 0 ? `${ROUND_NAMES[current.techPassed - 1]}面过` : "流程中";
+        current.status = (current.status === "HR 面挂" || current.status === "Offer")
+            ? "HR 面"
+            : current.techPassed > 0 ? `${ROUND_NAMES[current.techPassed - 1]}面过` : "流程中";
         current.group = "active";
         current.updatedAt = state.now;
         state.ui.tab = "active";

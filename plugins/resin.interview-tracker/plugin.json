@@ -3,7 +3,7 @@
   "name": "面试进度本",
   "titleAccent": "进度本",
   "author": "Resin",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "api": 1,
   "runtime": "js",
   "refreshSeconds": 60,
@@ -45,10 +45,10 @@
       {
         "key": "f1",
         "rect": [
-          16,
-          70,
-          355,
-          30
+          68,
+          66,
+          303,
+          26
         ],
         "action": "next-step"
       },
@@ -65,10 +65,10 @@
       {
         "key": "note",
         "rect": [
-          16,
-          56,
-          355,
-          156
+          12,
+          34,
+          363,
+          200
         ],
         "action": "save-note"
       }

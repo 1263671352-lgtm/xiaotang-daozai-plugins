@@ -47,8 +47,13 @@ const PROBLEM_URL = /^https:\/\/(leetcode\.cn|leetcode\.com)\/problems\/([a-z0-9
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const THEME = {
     hot: {accent: "#5B9BFF", hover: "#74ABFF", tint: "#5B9BFF22", border: "#5B9BFF45"},
-    custom: {accent: "#A47CF3", hover: "#B997F8", tint: "#A47CF322", border: "#A47CF345"}
+    custom: {accent: "#A47CF3", hover: "#B997F8", tint: "#A47CF322", border: "#A47CF345"},
+    freq: {accent: "#E87B35", hover: "#F29050", tint: "#E87B3522", border: "#E87B3555"}
 };
+
+function themeFor(tab) {
+    return tab === "custom" ? THEME.custom : tab === "freq" ? THEME.freq : THEME.hot;
+}
 const FIELD_STYLES = {
     "输入": {color: "#5B9BFF", bg: "#5B9BFF14", border: "#5B9BFF38"},
     "输出": {color: "#34C78A", bg: "#34C78A14", border: "#34C78A38"},
@@ -155,25 +160,48 @@ function titleFor(question) {
 }
 
 function textAdvance(char, size) {
-    // 画布按像素对每个字的宽度取整，换行时为全角字和较宽的拉丁字留出余量。
-    if (char.codePointAt(0) >= 128) return size * 1.08;
-    return size * (/[MWmw@%&]/.test(char) ? 1 : 0.72);
+    // 按常见比例字体估算字符宽，避免把英文/标点高估太多导致右侧大面积留白。
+    if (char.codePointAt(0) >= 128) return size * 1.02;
+    if (/[MWmw@%&]/.test(char)) return size * 0.88;
+    if (/[A-Z]/.test(char)) return size * 0.68;
+    if (/[ iltrfj1.,:;'\"!()[\]{}|/\\-]/.test(char)) return size * 0.38;
+    return size * 0.58;
 }
 
-function wrap(text, maxWidth, size) {
-    return text.split("\n").flatMap(line => {
+function wrap(text, maxWidth, size, options = {}) {
+    const firstWidth = maxWidth;
+    const nextWidth = options.nextWidth ?? maxWidth;
+    const scale = (options.weight ?? 400) >= 600 ? 1.06 : 1;
+    return text.split("\n").flatMap((line, lineIdx) => {
         const lines = [];
         let current = "";
         let width = 0;
+        let limit = lineIdx === 0 ? firstWidth : nextWidth;
         for (const char of line) {
-            const nextWidth = textAdvance(char, size);
-            if (current && width + nextWidth > maxWidth) {
+            const charWidth = textAdvance(char, size) * scale;
+            if (current && width + charWidth > limit) {
+                // 尽量在空格处断行，避免把英文单词（如 target）拦腰截断。
+                if (/[A-Za-z0-9_]/.test(char)) {
+                    const spaceIdx = current.lastIndexOf(" ");
+                    if (spaceIdx > 0 && spaceIdx >= Math.floor(current.length * 0.4)) {
+                        const head = current.slice(0, spaceIdx);
+                        const tail = current.slice(spaceIdx + 1) + char;
+                        lines.push(head);
+                        limit = nextWidth;
+                        current = tail;
+                        width = 0;
+                        for (const c of current) width += textAdvance(c, size) * scale;
+                        continue;
+                    }
+                }
                 lines.push(current);
-                current = "";
-                width = 0;
+                limit = nextWidth;
+                current = char === " " ? "" : char;
+                width = current ? charWidth : 0;
+                continue;
             }
             current += char;
-            width += nextWidth;
+            width += charWidth;
         }
         lines.push(current);
         return lines;
@@ -185,7 +213,7 @@ function paragraph(nodes, text, x, y, width, options = {}) {
     const lineHeight = options.lineHeight ?? 16;
     const lines = wrap(text, width, size);
     for (const [index, line] of lines.entries()) {
-        if (line) nodes.push(label(line, x, y + index * lineHeight, {size, weight: options.weight ?? 400, fill: options.fill ?? COLOR.text}));
+        if (line) nodes.push(label(line, x, y + index * lineHeight, {size, weight: options.weight ?? 400, fill: options.fill ?? COLOR.text, max_width: width}));
     }
     return y + lines.length * lineHeight;
 }
@@ -260,6 +288,39 @@ function customTopicsFor(custom) {
     return ["全部", ...folders];
 }
 
+function freqQuestionsFor(bundled, custom, starredSlugs) {
+    const bySlug = new Map();
+    for (const q of [...bundled, ...custom]) bySlug.set(q.slug, q);
+    const out = [];
+    const seen = new Set();
+    for (const slug of starredSlugs) {
+        if (seen.has(slug)) continue;
+        const q = bySlug.get(slug);
+        if (q) {
+            seen.add(slug);
+            out.push(q);
+        }
+    }
+    return out;
+}
+
+function freqTopicsFor(freqQuestions) {
+    const cats = [...new Set(freqQuestions.map(q => (typeof q.category === "string" && q.category.trim()) ? q.category.trim() : "默认"))];
+    return ["全部高频", ...cats];
+}
+
+function syncFreq(state) {
+    state.freqQuestions = freqQuestionsFor(state.bundled, state.custom, state.starredSlugs);
+    state.freqTopics = freqTopicsFor(state.freqQuestions);
+    if (!state.freqTopics.includes(state.ui.freqTopic)) state.ui.freqTopic = "全部高频";
+}
+
+function validateNumberAndUrl(draft) {
+    if (draft.number && !/^\d+$/.test(draft.number)) return "题号请填写纯数字（如：79），或留空。";
+    if (draft.url && !PROBLEM_URL.exec(draft.url)) return "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。";
+    return null;
+}
+
 function textHash(str) {
     let h = 2166136261;
     const s = String(str ?? "");
@@ -288,8 +349,11 @@ function init(input) {
     }
     const topics = [...new Set(bundled.map(question => question.category))];
     const customTopics = customTopicsFor(custom);
+    const starredSlugs = Array.isArray(saved.starredSlugs) ? [...new Set(saved.starredSlugs.filter(s => typeof s === "string" && s))] : [];
+    const freqQuestions = freqQuestionsFor(bundled, custom, starredSlugs);
+    const freqTopics = freqTopicsFor(freqQuestions);
     const ui = saved.ui ?? {};
-    const defaultTab = settings.default_tab === "custom" ? "custom" : "hot";
+    const defaultTab = ["hot", "custom", "freq"].includes(settings.default_tab) ? settings.default_tab : "hot";
     const defaultLanguage = languageId(settings.default_language || "python") === "text" ? "python" : languageId(settings.default_language);
     const openNoteFirst = settings.open_note_first === true || settings.open_note_first === "true";
     const pinnedMode = ["current", "idea", "progress", "rotate", "off"].includes(settings.pinned_mode)
@@ -297,9 +361,10 @@ function init(input) {
     const pinnedShowStatus = settings.pinned_show_status !== "false" && settings.pinned_show_status !== false;
     const focusPush = settings.focus_push !== "false" && settings.focus_push !== false;
     const settingChanged = saved.lastDefaultTab && saved.lastDefaultTab !== defaultTab;
-    const initialTab = settingChanged ? defaultTab : ((ui.tab === "custom" || ui.tab === "hot") ? ui.tab : defaultTab);
+    const initialTab = settingChanged ? defaultTab : (["hot", "custom", "freq"].includes(ui.tab) ? ui.tab : defaultTab);
     return {
         saved, bundled, custom, lastSourceHash, topics, customTopics,
+        starredSlugs, freqQuestions, freqTopics,
         defaultTab,
         defaultLanguage,
         openNoteFirst,
@@ -315,6 +380,7 @@ function init(input) {
             tab: initialTab,
             topic: topics.includes(ui.topic) ? ui.topic : topics[0],
             customTopic: customTopics.includes(ui.customTopic) ? ui.customTopic : "全部",
+            freqTopic: freqTopics.includes(ui.freqTopic) ? ui.freqTopic : "全部高频",
             page: settingChanged ? 0 : (ui.page ?? 0),
             slug: settingChanged ? null : ((saved.ui ? ui.slug : saved.selectedSlug) ?? null),
             mode: settingChanged ? "browse" : (ui.mode ?? "browse"),
@@ -343,6 +409,10 @@ function visibleQuestions(state) {
         if (state.ui.customTopic === "全部") return state.custom;
         return state.custom.filter(q => ((q.category && q.category.trim()) || "默认") === state.ui.customTopic);
     }
+    if (state.ui.tab === "freq") {
+        if (state.ui.freqTopic === "全部高频") return state.freqQuestions;
+        return state.freqQuestions.filter(q => ((q.category && q.category.trim()) || "默认") === state.ui.freqTopic);
+    }
     return state.bundled.filter(question => question.category === state.ui.topic);
 }
 
@@ -361,9 +431,9 @@ function selection(state) {
 
 function sidebar(nodes, state, context) {
     const {ui} = state;
-    const hot = ui.tab === "hot";
-    const theme = hot ? THEME.hot : THEME.custom;
-    const activeTopic = hot ? ui.topic : ui.customTopic;
+    const theme = themeFor(ui.tab);
+    const activeTopic = ui.tab === "hot" ? ui.topic : ui.tab === "custom" ? ui.customTopic : ui.freqTopic;
+    const starredSet = new Set(state.starredSlugs);
     const ty = PANEL_TOP + PAD;
     if (activeTopic) {
         nodes.push({
@@ -374,25 +444,54 @@ function sidebar(nodes, state, context) {
         nodes.push(lineIcon(`M${LEFT_X + LEFT_INNER_W - 13} ${ty + 9.5} L${LEFT_X + LEFT_INNER_W - 9.5} ${ty + 13} L${LEFT_X + LEFT_INNER_W - 6} ${ty + 9.5}`, theme.accent, 1.3));
     }
     const firstRowY = ty + 27;
+    const listBottom = context.count > 1 ? BODY_BOTTOM : HEIGHT - PAD;
+    const listNodes = [];
+    let y = firstRowY;
     for (const [index, question] of context.list.entries()) {
-        const y = firstRowY + index * 28;
         const selected = question.slug === ui.slug;
-        nodes.push(panel([LEFT_X, y, LEFT_INNER_W, 25], selected ? theme.tint : "#00000000", {
+        const showStar = ui.tab !== "freq" && starredSet.has(question.slug);
+        const textX = LEFT_X + (selected ? 11 : 7);
+        const weight = selected ? 650 : 500;
+        const lineHeight = 13.5;
+        const nextLineW = LEFT_INNER_W - (selected ? 15 : 11);
+        const firstLineW = nextLineW - (showStar ? 12 : 0);
+        const lines = wrap(titleFor(question), firstLineW, 10, {nextWidth: nextLineW, weight});
+        const rowH = lines.length === 1 ? 25 : 10 + lines.length * lineHeight;
+        listNodes.push(panel([LEFT_X, y, LEFT_INNER_W, rowH], selected ? theme.tint : "#00000000", {
             r: 6,
             hit: {action: "row-" + index},
             hover: selected ? undefined : {fill: COLOR.hover}
         }));
         if (selected) {
-            nodes.push(panel([LEFT_X + 4, y + 5, 3, 15], theme.accent, {r: 1.5}));
+            listNodes.push(panel([LEFT_X + 4, y + 5, 3, rowH - 10], theme.accent, {r: 1.5}));
         }
-        const textX = LEFT_X + (selected ? 11 : 7);
-        nodes.push(label(titleFor(question), textX, y + 16, {
-            size: 10,
-            weight: selected ? 650 : 500,
-            fill: selected ? theme.accent : COLOR.text,
-            max_width: LEFT_INNER_W - (selected ? 15 : 11),
-            lines: 1
-        }));
+        const baseY = lines.length === 1 ? y + 16 : y + 14.5;
+        for (const [li, line] of lines.entries()) {
+            if (line) {
+                listNodes.push(label(line, textX, baseY + li * lineHeight, {
+                    size: 10,
+                    weight,
+                    fill: selected ? theme.accent : COLOR.text
+                }));
+            }
+        }
+        if (showStar) {
+            listNodes.push(label("★", LEFT_X + LEFT_INNER_W - 7, baseY, {
+                align: "center", size: 9.5, fill: THEME.freq.accent
+            }));
+        }
+        y += rowH + 3;
+    }
+    const listEnd = y > firstRowY ? y - 3 : firstRowY;
+    if (listEnd > listBottom) {
+        nodes.push({
+            id: "sidebar-" + ui.tab + "-" + ui.page,
+            clip: [LEFT_X, firstRowY, LEFT_INNER_W, listBottom - firstRowY],
+            scroll: {axis: "y", content: listEnd - firstRowY + 4},
+            group: scrollContent(listNodes, LEFT_X, LEFT_INNER_W)
+        });
+    } else {
+        nodes.push(...listNodes);
     }
     if (context.count > 1) {
         if (ui.page > 0) {
@@ -469,69 +568,99 @@ function body(nodes, content, end, scrollId, x = CONTENT_X, width = CONTENT_W, t
     }
 }
 
-function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDelete = false) {
+function questionBody(nodes, question, index, mode, hasNote, tab, confirmDelete = false, isStarred = false) {
     const content = [];
-    const theme = isCustom ? THEME.custom : THEME.hot;
-    const rightBadgeW = isCustom ? (confirmDelete ? 92 : (hasNote ? 120 : 70)) : (hasNote ? 48 : 0);
-    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 12, {
-        size: 13.5, weight: 700, max_width: CONTENT_W - rightBadgeW - 4, lines: 1
-    }));
+    const isCustom = tab === "custom";
+    const theme = themeFor(tab);
+    const rightBadgeW = isCustom
+        ? (confirmDelete ? 96 : (hasNote ? 134 : 100))
+        : (hasNote ? 78 : 26);
+    const titleSize = 14;
+    const titleLineHeight = 19;
+    const titleLines = wrap(titleFor(question), CONTENT_W - rightBadgeW - 6, titleSize, {
+        nextWidth: CONTENT_W,
+        weight: 700
+    });
+    for (const [li, line] of titleLines.entries()) {
+        if (line) {
+            content.push(label(line, CONTENT_X, BODY_TOP + 13 + li * titleLineHeight, {
+                size: titleSize, weight: 700
+            }));
+        }
+    }
     if (isCustom && confirmDelete) {
-        const cancelX = CONTENT_X + CONTENT_W - 34;
-        const confirmX = CONTENT_X + CONTENT_W - 88;
+        const cancelX = CONTENT_X + CONTENT_W - 36;
+        const confirmX = CONTENT_X + CONTENT_W - 94;
         content.push(
-            panel([confirmX, BODY_TOP - 1, 50, 18], "#E05252", {r: 4, hit: {action: "confirm-delete-custom"}, hover: {fill: "#F06565"}}),
-            label("确认删除", confirmX + 25, BODY_TOP + 11, {align: "center", size: 8.5, weight: 650, fill: "#FFFFFF"}),
-            panel([cancelX, BODY_TOP - 1, 34, 18], COLOR.line, {r: 4, hit: {action: "cancel-delete-custom"}, hover: {fill: COLOR.hover}}),
-            label("取消", cancelX + 17, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: COLOR.muted})
+            panel([confirmX, BODY_TOP - 1, 54, 19], "#E05252", {r: 4, hit: {action: "confirm-delete-custom"}, hover: {fill: "#F06565"}}),
+            label("确认删除", confirmX + 27, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: "#FFFFFF"}),
+            panel([cancelX, BODY_TOP - 1, 36, 19], COLOR.line, {r: 4, hit: {action: "cancel-delete-custom"}, hover: {fill: COLOR.hover}}),
+            label("取消", cancelX + 18, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: COLOR.muted})
         );
-    } else if (isCustom) {
-        const delX = CONTENT_X + CONTENT_W - 32;
-        const editX = CONTENT_X + CONTENT_W - 68;
+    } else {
+        if (isCustom) {
+            const delX = CONTENT_X + CONTENT_W - 34;
+            const editX = CONTENT_X + CONTENT_W - 72;
+            content.push(
+                panel([editX, BODY_TOP - 1, 34, 19], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
+                label("编辑", editX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: theme.accent}),
+                panel([delX, BODY_TOP - 1, 34, 19], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
+                label("删除", delX + 17, BODY_TOP + 12, {align: "center", size: 9.5, weight: 600, fill: "#FF8787"})
+            );
+        }
+        if (hasNote) {
+            const bw = isCustom ? 32 : 50;
+            const bx = CONTENT_X + CONTENT_W - (isCustom ? 108 : 50);
+            content.push(
+                panel([bx, BODY_TOP - 1, bw, 19], "#34C78A28", {r: 4}),
+                label(isCustom ? "已写" : "已写思路", bx + bw / 2, BODY_TOP + 12, {align: "center", size: 9.5, weight: 650, fill: COLOR.success})
+            );
+        }
+        const starX = CONTENT_X + CONTENT_W - (isCustom ? (hasNote ? 134 : 98) : (hasNote ? 76 : 22));
         content.push(
-            panel([editX, BODY_TOP - 1, 32, 18], theme.tint, {r: 4, hit: {action: "edit-custom"}, hover: {fill: theme.border}}),
-            label("编辑", editX + 16, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: theme.accent}),
-            panel([delX, BODY_TOP - 1, 32, 18], "#FF6B6B22", {r: 4, hit: {action: "delete-custom"}, hover: {fill: "#FF6B6B40"}}),
-            label("删除", delX + 16, BODY_TOP + 11, {align: "center", size: 8.5, weight: 600, fill: "#FF8787"})
+            panel([starX, BODY_TOP - 1, 22, 19], isStarred ? THEME.freq.tint : COLOR.line, {
+                r: 4,
+                hit: {action: "toggle-freq"},
+                hover: {fill: isStarred ? THEME.freq.border : COLOR.hover},
+                ...(isStarred ? {stroke: THEME.freq.border, width: 1} : {})
+            }),
+            label(isStarred ? "★" : "☆", starX + 11, BODY_TOP + 12.5, {
+                align: "center", size: 11, weight: 700, fill: isStarred ? THEME.freq.accent : COLOR.muted
+            })
         );
     }
-    if (hasNote && !(isCustom && confirmDelete)) {
-        const bx = CONTENT_X + CONTENT_W - (isCustom ? 118 : 46);
-        content.push(
-            panel([bx, BODY_TOP - 1, 46, 18], "#34C78A28", {r: 4}),
-            label("已写思路", bx + 23, BODY_TOP + 11, {align: "center", size: 8.5, weight: 650, fill: COLOR.success})
-        );
-    }
-    let y = BODY_TOP + 29;
+    let y = BODY_TOP + 32 + (titleLines.length - 1) * titleLineHeight;
     if (isCustom && confirmDelete) {
         const tipText = hasNote
             ? "删除后将保留已有思路，再次导入同题可自动恢复"
             : "确认移除该自选题？（若已写思路将保留）";
         content.push(
-            {rect: [CONTENT_X, y - 8, CONTENT_W, 20], r: 5, fill: "#F59E0B18", stroke: "#F59E0B45", width: 1},
-            label(tipText, CONTENT_X + 7, y + 5, {size: 9, weight: 600, fill: "#F59E0B", max_width: CONTENT_W - 14, lines: 1})
+            {rect: [CONTENT_X, y - 8, CONTENT_W, 21], r: 5, fill: "#F59E0B18", stroke: "#F59E0B45", width: 1},
+            label(tipText, CONTENT_X + 7, y + 6, {size: 9.5, weight: 600, fill: "#F59E0B", max_width: CONTENT_W - 14, lines: 1})
         );
-        y += 22;
+        y += 24;
     }
     const reqText = question.description ?? question.prompt ?? "";
     if (reqText) {
-        content.push(label("要求：", CONTENT_X, y, {size: 10, weight: 700, fill: COLOR.text}));
-        y = paragraph(content, reqText, CONTENT_X + 31, y, CONTENT_W - 31 - 4, {size: 10, lineHeight: 14, fill: COLOR.muted}) + 4;
+        content.push(label("要求：", CONTENT_X, y, {size: 11.5, weight: 700, fill: COLOR.text}));
+        y = paragraph(content, reqText, CONTENT_X + 36, y, CONTENT_W - 36 - 4, {size: 11.5, lineHeight: 16.5, fill: COLOR.muted}) + 5;
     }
+    const fieldSize = 11.5;
+    const fieldLineHeight = 16.5;
     for (const [key, value] of [
         ["输入", question.input], ["输出", question.output],
         ["约束", question.constraints], ["样例", question.example]
     ]) {
         if (!value) continue;
         const st = FIELD_STYLES[key];
-        const lines = wrap(value, CONTENT_W - 42, 9.5);
-        const boxH = Math.max(20, lines.length * 13 + 7);
+        const lines = wrap(value, CONTENT_W - 41, fieldSize);
+        const boxH = Math.max(25, lines.length * fieldLineHeight + 8.5);
         content.push({rect: [CONTENT_X, y, CONTENT_W, boxH], r: 5, fill: st.bg, stroke: st.border, width: 1});
-        content.push(label(key, CONTENT_X + 6, y + 13, {size: 9.5, weight: 700, fill: st.color}));
+        content.push(label(key, CONTENT_X + 6, y + 16, {size: fieldSize, weight: 700, fill: st.color}));
         for (const [li, line] of lines.entries()) {
-            if (line) content.push(label(line, CONTENT_X + 34, y + 13 + li * 13, {size: 9.5, fill: COLOR.text}));
+            if (line) content.push(label(line, CONTENT_X + 36, y + 16 + li * fieldLineHeight, {size: fieldSize, fill: COLOR.text, max_width: CONTENT_W - 41}));
         }
-        y += boxH + 4;
+        y += boxH + 5;
     }
     body(nodes, content, y, "question-" + index);
     const showingRequirements = mode === "requirements";
@@ -541,15 +670,16 @@ function questionBody(nodes, question, index, mode, hasNote, isCustom, confirmDe
         const linkX = CONTENT_X + 118;
         nodes.push(
             {rect: [CONTENT_X, FOOTER_Y, 112, FOOTER_H], r: 6, fill: theme.accent, hit: {action}, hover: {fill: theme.hover}},
-            label(title, CONTENT_X + 56, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
+            label(title, CONTENT_X + 56, FOOTER_Y + 16, {align: "center", size: 11, weight: 650, fill: COLOR.accentInk}),
             ...button("进入原题", linkX, FOOTER_Y, CONTENT_W - 118, {open: question.url}, "neutral", {
+                size: 11,
                 icon: `M${linkX + 18} ${FOOTER_Y + 10} V${FOOTER_Y + 16} H${linkX + 25} M${linkX + 21} ${FOOTER_Y + 8} H${linkX + 26} V${FOOTER_Y + 13} M${linkX + 21} ${FOOTER_Y + 13} L${linkX + 26} ${FOOTER_Y + 8}`
             })
         );
     } else {
         nodes.push(
             {rect: [CONTENT_X, FOOTER_Y, CONTENT_W, FOOTER_H], r: 6, fill: theme.accent, hit: {action}, hover: {fill: theme.hover}},
-            label(title, CONTENT_X + CONTENT_W / 2, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk})
+            label(title, CONTENT_X + CONTENT_W / 2, FOOTER_Y + 16, {align: "center", size: 11, weight: 650, fill: COLOR.accentInk})
         );
     }
 }
@@ -837,12 +967,22 @@ function renderMarkdown(content, markdown, x, startY, width, options = {}) {
 
 function noteBody(nodes, question, note, index) {
     const content = [];
-    content.push(label(titleFor(question), CONTENT_X, BODY_TOP + 12, {
-        size: 13.5, weight: 700, max_width: CONTENT_W - 68, lines: 1
-    }));
+    const titleSize = 13.5;
+    const titleLineHeight = 18;
+    const titleLines = wrap(titleFor(question), CONTENT_W - 70, titleSize, {
+        nextWidth: CONTENT_W,
+        weight: 700
+    });
+    for (const [li, line] of titleLines.entries()) {
+        if (line) {
+            content.push(label(line, CONTENT_X, BODY_TOP + 12 + li * titleLineHeight, {
+                size: titleSize, weight: 700
+            }));
+        }
+    }
     content.push(...button("题目要求", CONTENT_X + CONTENT_W - 64, BODY_TOP - 2, 64, "requirements", "neutral", {height: 20, size: 9.5}));
     const md = noteToMarkdown(note);
-    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 34, CONTENT_W);
+    const y = renderMarkdown(content, md, CONTENT_X, BODY_TOP + 34 + (titleLines.length - 1) * titleLineHeight, CONTENT_W);
     body(nodes, content, y, "note-" + index);
     nodes.push(
         ...button("编辑思路", CONTENT_X, FOOTER_Y, 108, "edit", "primary"),
@@ -901,29 +1041,34 @@ function editBody(nodes, question, form, alert) {
 
 const ADD_STEPS = [
     {
-        title: "1/5 基本信息",
-        f1: {key: "category", fieldLabel: "文件夹分类（category）", label: "文件夹分类（category）", max: 20, color: "#A47CF3"},
-        f2: {key: "title", fieldLabel: "题名（title）", label: "题名（title，可带题号如 198. 打家劫舍）", max: 40, color: "#5B9BFF"}
+        title: "1/5 题名与要求",
+        hint: "参考：题名填「单词搜索」（不带题号）；要求填核心题意，支持回车换行",
+        f1: {key: "title", fieldLabel: "如：单词搜索（必填）", label: "题名", max: 40, color: "#5B9BFF"},
+        f2: {key: "description", fieldLabel: "核心题意描述（必填）", label: "题目要求", max: 200, color: "#5B9BFF", multiline: true}
     },
     {
-        title: "2/5 链接与题号",
-        f1: {key: "url", fieldLabel: "力扣原题链接（选填）", label: "力扣原题链接（url，选填）", max: 200, color: "#34C78A"},
-        f2: {key: "number", fieldLabel: "题号（选填）", label: "题号（number，纯数字选填）", max: 10, color: "#A47CF3"}
+        title: "2/5 分类与约束",
+        hint: "参考：分类如「回溯」；约束如「1 ≤ m,n ≤ 6，word 长 1～15」",
+        f1: {key: "category", fieldLabel: "如：回溯（默认）", label: "专题分类", max: 20, color: "#A47CF3"},
+        f2: {key: "constraints", fieldLabel: "数据范围与进阶（选填）", label: "约束条件", max: 120, color: "#F59E0B", multiline: true}
     },
     {
-        title: "3/5 要求与约束",
-        f1: {key: "constraints", fieldLabel: "约束条件（选填）", label: "约束条件（constraints，选填，如 1 <= n <= 10^4）", max: 120, color: "#F59E0B"},
-        f2: {key: "description", fieldLabel: "题目要求（必填）", label: "题目要求（description，必填，≤200 字）", max: 200, color: "#5B9BFF", multiline: false}
+        title: "3/5 题号与链接",
+        hint: "参考：题号填纯数字如「79」；链接如 https://leetcode.cn/problems/word-search/",
+        f1: {key: "number", fieldLabel: "纯数字如 79（选填）", label: "题号", max: 10, color: "#A47CF3"},
+        f2: {key: "url", fieldLabel: "力扣原题链接（选填）", label: "原题链接", max: 200, color: "#34C78A", multiline: true, singleLineValue: true}
     },
     {
         title: "4/5 输入与输出",
-        f1: {key: "input", fieldLabel: "输入（选填）", label: "输入（input，选填）", max: 120, color: "#5B9BFF"},
-        f2: {key: "output", fieldLabel: "输出（选填）", label: "输出（output，选填）", max: 120, color: "#34C78A", multiline: false}
+        hint: "参考：输入如「m×n 网格 board，字符串 word」；输出如「返回 true/false」",
+        f1: {key: "input", fieldLabel: "输入参数说明（选填）", label: "输入说明", max: 120, color: "#5B9BFF"},
+        f2: {key: "output", fieldLabel: "返回值说明（选填）", label: "输出说明", max: 120, color: "#34C78A", multiline: true}
     },
     {
         title: "5/5 样例",
-        f1: {key: "example", fieldLabel: "样例（选填）", label: "样例（example，选填，如 [1,2,3,1] -> 4）", max: 200, color: "#A47CF3"},
-        f2: null
+        hint: "参考：1. n = 3 → [\"((()))\",...]（按回车换行写多组样例）",
+        f1: null,
+        f2: {key: "example", fieldLabel: "多行样例（选填）", label: "样例", max: 200, color: "#A47CF3", multiline: true}
     }
 ];
 
@@ -953,28 +1098,31 @@ function addBody(nodes, state, form, alert) {
     const step = ADD_STEPS[stepIdx];
     const draft = state.ui.addDraft ?? {};
     const isEditing = Boolean(state.ui.editingSlug);
-    formHeader(nodes, isEditing ? "编辑自选题" : "手动添加", step.title);
+    const displayTitle = draft.number && draft.title ? `${draft.number}. ${draft.title}` : draft.title;
+    const summary = [draft.category && `#${draft.category}`, displayTitle].filter(Boolean).join(" · ");
+    const subtitle = summary ? `${step.title} · ${summary}` : step.title;
+    formHeader(nodes, isEditing ? "编辑自选题" : "手动添加", subtitle);
     if (!isEditing) addImportTabs(nodes, "add");
 
     const fields = [];
     if (step.f1) {
-        const v1 = form.f1 ?? draft[step.f1.key] ?? (stepIdx === 0 ? "默认" : "");
-        nodes.push(label(step.f1.label, 24, 58, {size: 10, weight: 650, fill: step.f1.color}));
-        nodes.push({rect: [24, 64, 339, 30], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
+        const fallback = step.f1.key === "category" ? "默认" : "";
+        const v1 = form.f1 ?? draft[step.f1.key] ?? fallback;
+        nodes.push(label(step.f1.label, 24, 74, {size: 10.5, weight: 650, fill: step.f1.color}));
+        nodes.push({rect: [88, 56, 275, 28], r: 6, fill: COLOR.line, stroke: step.f1.color + "45", width: 1});
         fields.push({key: "f1", label: step.f1.fieldLabel, max: step.f1.max, multiline: false, value: v1});
     }
     if (step.f2) {
         const v2 = form.f2 ?? draft[step.f2.key] ?? "";
-        nodes.push(label(step.f2.label, 24, 116, {size: 10, weight: 650, fill: step.f2.color}));
-        nodes.push({rect: [24, 122, 339, 56], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
+        nodes.push(label(step.f2.label, 24, 114, {size: 10.5, weight: 650, fill: step.f2.color}));
+        nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: step.f2.color + "45", width: 1});
         fields.push({key: "f2", label: step.f2.fieldLabel, max: step.f2.max, multiline: Boolean(step.f2.multiline), value: v2});
     }
 
-    const summary = [draft.category && `#${draft.category}`, draft.title].filter(Boolean).join(" · ");
-    if (summary) {
-        nodes.push(label("已填：" + summary, 24, 196, {size: 9.5, fill: COLOR.muted, max_width: 339, lines: 1}));
+    if (step.hint) {
+        paragraph(nodes, step.hint, 24, 198, 339, {size: 9.5, lineHeight: 13.5, fill: COLOR.muted});
     }
-    if (alert) nodes.push(label(alert, 24, 236, {size: 9.5, fill: COLOR.error, max_width: 339}));
+    if (alert) nodes.push(label(alert, 24, 235, {size: 9.5, fill: COLOR.error, max_width: 339}));
 
     const doneLabel = isEditing ? "保存修改" : "确认添加";
     let fx = 24;
@@ -988,10 +1136,8 @@ function addBody(nodes, state, form, alert) {
             label("下一步", fx + 41, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk})
         );
         fx += 88;
-        if (stepIdx >= 2 || isEditing) {
-            nodes.push(...button(isEditing ? "直接保存" : "直接添加", fx, FOOTER_Y, 72, "commit-add"));
-            fx += 78;
-        }
+        nodes.push(...button(isEditing ? "直接保存" : "直接添加", fx, FOOTER_Y, 72, "commit-add"));
+        fx += 78;
     } else {
         nodes.push(
             {rect: [fx, FOOTER_Y, 88, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "commit-add"}, hover: {fill: THEME.custom.hover}},
@@ -1004,7 +1150,7 @@ function addBody(nodes, state, form, alert) {
     return {
         fields,
         actions: stepIdx < ADD_STEPS.length - 1
-            ? [{id: "next-step", label: "下一步"}]
+            ? [{id: "next-step", label: "下一步"}, {id: "commit-add", label: doneLabel}]
             : [{id: "next-step", label: doneLabel}, {id: "commit-add", label: doneLabel}]
     };
 }
@@ -1013,11 +1159,11 @@ function importBody(nodes, state, form = {}, alert = "") {
     formHeader(nodes, "JSON 导入", "粘贴单题 JSON（≤200 字符），解析后直接加入自选题");
     addImportTabs(nodes, "import");
     const val = form.f2 ?? "";
-    nodes.push(label("粘贴单题 JSON（支持 category / title / url / description）", 24, 58, {size: 9.5, weight: 650, fill: THEME.custom.accent}));
-    nodes.push({rect: [24, 122, 339, 56], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
-    nodes.push(panel([24, 64, 339, 44], COLOR.panel, {r: 6}));
-    paragraph(nodes, "示例：{\"category\":\"动态规划\",\"title\":\"打家劫舍\",\"url\":\"https://leetcode.cn/problems/house-robber/\",\"description\":\"不能连续偷相邻房屋\"}", 32, 79, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
-    if (alert) nodes.push(label(alert, 24, 196, {size: 9.5, fill: COLOR.error, max_width: 339}));
+    nodes.push(panel([24, 48, 339, 40], COLOR.panel, {r: 6}));
+    paragraph(nodes, "示例：{\"category\":\"回溯\",\"number\":79,\"title\":\"单词搜索\",\"description\":\"从网格出发按顺序拼出 word\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
+    nodes.push(label("单题 JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
+    nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
+    if (alert) nodes.push(label(alert, 24, 200, {size: 9.5, fill: COLOR.error, max_width: 339}));
     nodes.push(
         {rect: [24, FOOTER_Y, 102, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
         label("解析并导入", 75, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
@@ -1030,11 +1176,12 @@ function importBody(nodes, state, form = {}, alert = "") {
 }
 
 function topicMenu(nodes, state) {
-    const hot = state.ui.tab === "hot";
-    const theme = hot ? THEME.hot : THEME.custom;
-    const list = hot ? state.topics : state.customTopics;
-    const current = hot ? state.ui.topic : state.ui.customTopic;
-    nodes.push(label(hot ? "选择专题" : "选择文件夹", CONTENT_X, BODY_TOP + 12, {size: 13.5, weight: 700}));
+    const tab = state.ui.tab;
+    const theme = themeFor(tab);
+    const list = tab === "hot" ? state.topics : tab === "custom" ? state.customTopics : state.freqTopics;
+    const current = tab === "hot" ? state.ui.topic : tab === "custom" ? state.ui.customTopic : state.ui.freqTopic;
+    const heading = tab === "hot" ? "选择专题" : tab === "custom" ? "选择文件夹" : "筛选高频分类";
+    nodes.push(label(heading, CONTENT_X, BODY_TOP + 12, {size: 13.5, weight: 700}));
     const content = [];
     let y = BODY_TOP + 22;
     for (const [index, topic] of list.entries()) {
@@ -1055,14 +1202,14 @@ function topicMenu(nodes, state) {
 
 function topBar(nodes, state) {
     const tabX = 8;
-    const tabW = 128;
-    const tabs = [["hot", "Hot 100"], ["custom", "自选题"]];
+    const tabW = 174;
+    const tabs = [["hot", "Hot 100"], ["custom", "自选题"], ["freq", "高频"]];
     const segW = tabW / tabs.length;
     nodes.push(panel([tabX, 0, tabW, 23], COLOR.panel, {r: 7}));
     tabs.forEach(([key, title], idx) => {
         const left = tabX + idx * segW;
         const active = state.ui.tab === key;
-        const t = key === "hot" ? THEME.hot : THEME.custom;
+        const t = themeFor(key);
         nodes.push({
             id: "tab-" + key,
             rect: [left + 1.5, 1.5, segW - 3, 20],
@@ -1086,6 +1233,14 @@ function topBar(nodes, state) {
         }
         nodes.push(label(`已写 ${written} / ${state.bundled.length}`, 379, 15, {
             align: "right", size: 10, weight: 600, fill: COLOR.success
+        }));
+    } else if (state.ui.tab === "freq") {
+        let written = 0;
+        for (const q of state.freqQuestions) {
+            if (noteFor(state, q)) written++;
+        }
+        nodes.push(label(state.freqQuestions.length ? `已写 ${written} / ${state.freqQuestions.length}` : "共 0 题", 379, 15, {
+            align: "right", size: 10, weight: 600, fill: THEME.freq.accent
         }));
     } else {
         nodes.push(
@@ -1118,9 +1273,9 @@ function noteSummary(note) {
     return "";
 }
 
-function pinnedSlide(id, question, isCustom, hasNote, showStatus, showIdea, note) {
-    const badgeFill = isCustom ? THEME.custom.accent : THEME.hot.accent;
-    const badgeText = isCustom ? "自" : "热";
+function pinnedSlide(id, question, tab, hasNote, showStatus, showIdea, note) {
+    const badgeFill = themeFor(tab).accent;
+    const badgeText = tab === "custom" ? "自" : tab === "freq" ? "频" : "热";
     const nodes = [
         {rect: [1, 3.5, 15, 15], r: 4, fill: badgeFill},
         label(badgeText, 8.5, 14.5, {align: "center", size: 9, weight: 700, fill: COLOR.accentInk})
@@ -1181,7 +1336,7 @@ function toPinned(state, question, note) {
             const slides = noted.map(q => pinnedSlide(
                 "pin-" + q.slug,
                 q,
-                customSet.has(q.slug),
+                customSet.has(q.slug) ? "custom" : "hot",
                 true,
                 state.pinnedShowStatus,
                 true,
@@ -1208,7 +1363,7 @@ function toPinned(state, question, note) {
         canvas: pinnedSlide(
             "pin-q",
             question,
-            state.ui.tab === "custom",
+            state.ui.tab,
             Boolean(note),
             state.pinnedShowStatus,
             state.pinnedMode === "idea",
@@ -1247,11 +1402,14 @@ function render(state, form = state.ui.draft ?? {}, alert) {
         } else if (ui.mode === "note" && note) {
             noteBody(nodes, question, note, questionIndex);
         } else if (question) {
-            questionBody(nodes, question, questionIndex, ui.mode, Boolean(note), ui.tab === "custom", ui.confirmDelete === question.slug);
+            questionBody(nodes, question, questionIndex, ui.mode, Boolean(note), ui.tab, ui.confirmDelete === question.slug, state.starredSlugs.includes(question.slug));
         } else {
-            nodes.push(label(ui.tab === "custom" ? "还没有自选题" : "题库暂为空", CONTENT_X, BODY_TOP + 13, {size: 14, weight: 700}));
+            const emptyTitle = ui.tab === "custom" ? "还没有自选题" : ui.tab === "freq" ? "还没有高频标记" : "题库暂为空";
+            nodes.push(label(emptyTitle, CONTENT_X, BODY_TOP + 13, {size: 14, weight: 700}));
             if (ui.tab === "custom") {
-                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴单题 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10, lineHeight: 15, fill: COLOR.muted});
+                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴单题 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
+            } else if (ui.tab === "freq") {
+                paragraph(nodes, "在 Hot 100 或自选题的题面右上角点击 ☆，即可将题目标记加入高频清单，思路笔记自动同步。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
             }
         }
     }
@@ -1263,6 +1421,7 @@ function render(state, form = state.ui.draft ?? {}, alert) {
         storage: {
             ...state.saved,
             customQuestions: state.custom,
+            starredSlugs: state.starredSlugs,
             lastSourceHash: state.lastSourceHash,
             lastDefaultTab: state.defaultTab,
             lastFocusId: state.lastFocusId,
@@ -1283,11 +1442,12 @@ function refresh(input) {
 function captureStepForm(state, form) {
     const step = ADD_STEPS[Math.max(0, Math.min(state.ui.addStep, ADD_STEPS.length - 1))];
     const nextDraft = {...state.ui.addDraft};
-    if (step.f1) {
-        nextDraft[step.f1.key] = (form.f1 ?? state.ui.addDraft?.[step.f1.key] ?? "").trim();
-    }
-    if (step.f2) {
-        nextDraft[step.f2.key] = (form.f2 ?? state.ui.addDraft?.[step.f2.key] ?? "").trim();
+    for (const slot of ["f1", "f2"]) {
+        const cfg = step[slot];
+        if (!cfg) continue;
+        let val = String(form[slot] ?? state.ui.addDraft?.[cfg.key] ?? "");
+        if (!cfg.multiline || cfg.singleLineValue) val = val.replace(/[\r\n]+/g, "");
+        nextDraft[cfg.key] = val.trim();
     }
     state.ui.addDraft = nextDraft;
 }
@@ -1295,6 +1455,8 @@ function captureStepForm(state, form) {
 function saveAdd(state, form) {
     captureStepForm(state, form);
     const d = state.ui.addDraft;
+    const err = validateNumberAndUrl(d);
+    if (err) return render(state, {}, err);
     const rawNum = Number.parseInt(d.number, 10);
     const candidate = normalizeImportedQuestion({
         category: d.category || "默认",
@@ -1317,14 +1479,20 @@ function saveAdd(state, form) {
     }
     if (editingSlug) {
         state.custom = state.custom.map(q => q.slug === editingSlug ? candidate : q);
-        if (candidate.slug !== editingSlug && Object.prototype.hasOwnProperty.call(state.notes, editingSlug)) {
-            state.notes = {...state.notes, [candidate.slug]: state.notes[editingSlug]};
-            delete state.notes[editingSlug];
+        if (candidate.slug !== editingSlug) {
+            if (Object.prototype.hasOwnProperty.call(state.notes, editingSlug)) {
+                state.notes = {...state.notes, [candidate.slug]: state.notes[editingSlug]};
+                delete state.notes[editingSlug];
+            }
+            if (state.starredSlugs.includes(editingSlug)) {
+                state.starredSlugs = state.starredSlugs.map(s => s === editingSlug ? candidate.slug : s);
+            }
         }
     } else {
         state.custom = [...state.custom, candidate];
     }
     state.customTopics = customTopicsFor(state.custom);
+    syncFreq(state);
     Object.assign(state.ui, {
         tab: "custom",
         customTopic: "全部",
@@ -1371,9 +1539,19 @@ function action(input) {
     if (id !== "delete-custom") ui.confirmDelete = null;
     if (id === "commit") return save(state, form, question);
     if (id === "commit-add" && ui.mode === "add") return saveAdd(state, form);
-    if (id === "hot" || id === "custom") {
+    if (id === "hot" || id === "custom" || id === "freq") {
         if (ui.tab !== id) {
             Object.assign(ui, {tab: id, page: 0, slug: null});
+            syncBrowseMode(state);
+        }
+    } else if (id === "toggle-freq" && question) {
+        const exists = state.starredSlugs.includes(question.slug);
+        state.starredSlugs = exists
+            ? state.starredSlugs.filter(s => s !== question.slug)
+            : [...state.starredSlugs, question.slug];
+        syncFreq(state);
+        if (exists && ui.tab === "freq") {
+            ui.slug = null;
             syncBrowseMode(state);
         }
     } else if (id === "add" || id === "import") {
@@ -1402,9 +1580,14 @@ function action(input) {
         });
     } else if (id === "next-step" && ui.mode === "add") {
         captureStepForm(state, form);
-        if (ui.addStep === 0 && !ui.addDraft.title) return render(state, {}, "请填写题名。");
-        if (ui.addStep === 1 && ui.addDraft.url && !PROBLEM_URL.exec(ui.addDraft.url)) return render(state, {}, "力扣链接格式无效（可留空，或填 https://leetcode.cn/problems/...）。");
-        if (ui.addStep === 2 && !ui.addDraft.description) return render(state, {}, "请填写题目要求。");
+        if (ui.addStep === 0) {
+            if (!ui.addDraft.title) return render(state, {}, "请填写题名（如：单词搜索）。");
+            if (!ui.addDraft.description) return render(state, {}, "请填写题目要求。");
+        }
+        if (ui.addStep === 2) {
+            const err = validateNumberAndUrl(ui.addDraft);
+            if (err) return render(state, {}, err);
+        }
         if (ui.addStep >= ADD_STEPS.length - 1) return saveAdd(state, form);
         ui.addStep = ui.addStep + 1;
         return render(state, {});
@@ -1425,6 +1608,7 @@ function action(input) {
         }
         state.custom = [...state.custom, ...info.ready];
         state.customTopics = customTopicsFor(state.custom);
+        syncFreq(state);
         Object.assign(ui, {
             tab: "custom",
             customTopic: "全部",
@@ -1440,7 +1624,9 @@ function action(input) {
         ui.confirmDelete = null;
     } else if (id === "confirm-delete-custom" && ui.tab === "custom" && question) {
         state.custom = state.custom.filter(q => q.slug !== question.slug);
+        state.starredSlugs = state.starredSlugs.filter(s => s !== question.slug);
         state.customTopics = customTopicsFor(state.custom);
+        syncFreq(state);
         if (!state.customTopics.includes(ui.customTopic)) ui.customTopic = "全部";
         ui.confirmDelete = null;
         ui.slug = null;
@@ -1449,11 +1635,12 @@ function action(input) {
     } else if (id === "topics") {
         ui.mode = ui.mode === "topics" ? "browse" : "topics";
     } else if (id.startsWith("topic-") && ui.mode === "topics") {
-        const list = ui.tab === "hot" ? state.topics : state.customTopics;
+        const list = ui.tab === "hot" ? state.topics : ui.tab === "custom" ? state.customTopics : state.freqTopics;
         const topic = list[Number(id.slice(6))];
         if (topic) {
             if (ui.tab === "hot") ui.topic = topic;
-            else ui.customTopic = topic;
+            else if (ui.tab === "custom") ui.customTopic = topic;
+            else ui.freqTopic = topic;
             Object.assign(ui, {slug: null, page: 0});
             syncBrowseMode(state);
         }
@@ -1507,7 +1694,11 @@ function event(input) {
         if (focusKey !== state.lastFocusId) {
             state.lastFocusId = focusKey;
             if (state.focusPush) {
-                const pool = state.ui.tab === "custom" && state.custom.length ? state.custom : state.bundled;
+                const pool = state.ui.tab === "freq" && state.freqQuestions.length
+                    ? state.freqQuestions
+                    : state.ui.tab === "custom" && state.custom.length
+                        ? state.custom
+                        : state.bundled;
                 const unnoted = pool.filter(q => !noteFor(state, q));
                 const candidates = unnoted.length ? unnoted : pool;
                 if (candidates.length) {

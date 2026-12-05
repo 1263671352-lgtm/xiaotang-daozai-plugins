@@ -3,7 +3,7 @@
   "name": "力扣速记卡",
   "titleAccent": "速记卡",
   "author": "Resin",
-  "version": "1.1.27",
+  "version": "1.2.0",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -48,20 +48,20 @@
       {
         "key": "f1",
         "rect": [
-          24,
-          64,
-          339,
-          30
+          88,
+          56,
+          275,
+          28
         ],
         "action": "next-step"
       },
       {
         "key": "f2",
         "rect": [
-          24,
-          122,
-          339,
-          56
+          88,
+          96,
+          275,
+          84
         ],
         "action": "next-step"
       },
@@ -95,6 +95,10 @@
         {
           "value": "custom",
           "label": "自选题"
+        },
+        {
+          "value": "freq",
+          "label": "高频"
         }
       ]
     },
