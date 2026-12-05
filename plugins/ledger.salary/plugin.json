@@ -3,7 +3,7 @@
   "name": "工资记账",
   "titleAccent": "记账",
   "author": "sujian159",
-  "version": "1.2.4",
+  "version": "1.4.5",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -44,7 +44,7 @@
     },
     {
       "key": "today_input",
-      "label": "今日开支（改数字即覆盖当天总额）",
+      "label": "今日开支（改数字即调整当天总额，明细会保留）",
       "type": "number",
       "default": "0",
       "min": 0.0,
@@ -110,27 +110,27 @@
         "action": "save-commission"
       },
       {
-        "key": "today",
+        "key": "entry",
         "rect": [
           0,
-          132,
-          110,
-          22
+          220,
+          196,
+          24
         ],
-        "placeholder": "今日开支",
-        "action": "save-today"
+        "placeholder": "午餐25",
+        "action": "save-entry"
       }
     ],
     "style": {
+      "surface": "card",
       "accent": "#58D791",
-      "icon": "chart",
       "emphasis": "normal",
       "density": "comfortable",
-      "surface": "card"
+      "icon": "chart"
     }
   },
   "navigationIcon": {
-    "background": "#1D6B47",
-    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5"
+    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5",
+    "background": "#1D6B47"
   }
 }
