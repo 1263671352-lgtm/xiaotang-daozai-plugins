@@ -1,0 +1,104 @@
+{
+  "id": "hxv1999.liquid-flow",
+  "name": "液态流动",
+  "author": "少年如故（@Hxv1999）",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "material",
+  "entry": "material.wgsl",
+  "cover": "cover.png",
+  "owner": "appearance",
+  "capabilities": [
+    "appearance.material",
+    "settings"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "screen.backdrop": true
+  },
+  "material": {
+    "controls": true,
+    "spring": {
+      "stiffness": 0.9,
+      "damping": 0.55
+    },
+    "shadow": 1.1,
+    "foreground": "glass"
+  },
+  "refreshSeconds": 60,
+  "settings": [
+    {
+      "key": "flow",
+      "label": "流动速度",
+      "type": "number",
+      "min": 0,
+      "max": 3,
+      "step": 0.1,
+      "default": "1",
+      "precision": 1
+    },
+    {
+      "key": "wave",
+      "label": "波动幅度",
+      "type": "number",
+      "min": 0,
+      "max": 3,
+      "step": 0.1,
+      "default": "1.2",
+      "precision": 1
+    },
+    {
+      "key": "refract",
+      "label": "折射强度",
+      "type": "number",
+      "min": 0,
+      "max": 120,
+      "step": 1,
+      "default": "55",
+      "unit": "px",
+      "precision": 0
+    },
+    {
+      "key": "chroma",
+      "label": "色散",
+      "type": "number",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": "6",
+      "unit": "px",
+      "precision": 0
+    },
+    {
+      "key": "glow",
+      "label": "流光强度",
+      "type": "number",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "default": "1.1",
+      "precision": 2
+    },
+    {
+      "key": "blur",
+      "label": "内部模糊",
+      "type": "number",
+      "min": 0,
+      "max": 4,
+      "step": 0.1,
+      "default": "1.2",
+      "unit": "px",
+      "precision": 1
+    },
+    {
+      "key": "ripple",
+      "label": "指针涟漪",
+      "type": "number",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "default": "0.7",
+      "precision": 2
+    }
+  ]
+}

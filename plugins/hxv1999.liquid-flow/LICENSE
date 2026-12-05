@@ -1,0 +1,37 @@
+MIT License
+
+Copyright (c) 2026 小唐的Token and Daozai contributors
+Copyright (c) 2026 少年如故
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+本插件部分着色器代码改编自岛仔插件仓 cayww.liquid-glass「液态玻璃」
+（作者：轻九九九 @cayww，源码：plugins/cayww.liquid-glass/material.wgsl，
+该源码头部注明移植自 PR #235）。具体为：
+
+- ld_tap（十字五点取样）改编自 tap5
+- ld_round_normal（圆角矩形法线）改编自 rounded_normal
+
+插件目录无独立许可，原始来源采用 MIT：上游 PR #235 原始分支的 LICENSE 为
+MIT 许可，版权声明是「Copyright (c) 2026 小唐的Token and Daozai contributors」，
+已在上方一并保留。本改编版同样按 MIT 许可发布，并在此保留上游来源与作者署名。
+其余着色器逻辑、封面图与配置由本插件作者独立编写，版权归
+「Copyright (c) 2026 少年如故」。
