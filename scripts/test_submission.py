@@ -643,6 +643,50 @@ def test_accepts_keyboard_navigation_submission(plugin, monkeypatch, tmp_path):
     assert manifest["events"] == fields["events"]
 
 
+def test_accepts_explicit_host_permissions_submission(plugin, monkeypatch, tmp_path):
+    monkeypatch.setattr(submission, "ROOT", tmp_path)
+    manifest, _ = plugin(fields={
+        "capabilities": ["status.page", "action", "event", "selection.read", "quota.read", "apps.launch", "browser.open"],
+        "events": ["selection.triggered"], "permissions": {"source.write": "https"},
+        "network": {"userUrl": True, "userPost": True, "credential": {"label": "密钥", "header": "Authorization"}},
+    }, check_pr=True)
+    assert manifest["network"]["userPost"] is True
+
+
+@pytest.mark.parametrize("permissions,network", [
+    ({"source.read": "https"}, {"userUrl": True, "userPost": True}),
+    ({"source.write": "https"}, {"userUrl": True}),
+    ({"source.write": "https"}, {"userUrl": True, "userPost": True, "minRefreshSeconds": 60}),
+    ({"source.write": "https"}, {"userUrl": True, "userPost": True, "allowPrivate": True}),
+    ({"source.read": "https"}, {"userUrl": True, "allowPrivate": True}),
+    ({"source.read": "https"}, {"hosts": ["gateway.example.test"], "allowPrivate": "true"}),
+    ({"source.read": "https"}, {"hosts": ["gateway.example.test"], "allowPrivate": True,
+                                "sources": [{"key": "gateway", "url": "https://gateway.example.test/data"}]}),
+])
+def test_rejects_mixed_https_grant_modes(permissions, network):
+    with pytest.raises(ValueError, match="network"):
+        submission.check_script(status_manifest(capabilities=["status.page", "action"],
+                                                permissions=permissions, network=network))
+
+
+def test_accepts_private_https_pin_declaration():
+    submission.check_script(status_manifest(
+        permissions={"source.read": "https"},
+        network={"hosts": ["gateway.example.test"], "allowPrivate": True, "url": "https://gateway.example.test/data"},
+    ))
+
+
+@pytest.mark.parametrize("fields,error", [
+    ({"capabilities": ["status.page", "apps.launch"]}, "apps.launch"),
+    ({"capabilities": ["status.page", "event", "selection.read"], "events": ["focus.finished"]}, "selection"),
+    ({"capabilities": ["status.page", "event"], "events": ["selection.triggered"]}, "selection"),
+    ({"owner": "quota", "capabilities": ["quota.source", "quota.read"]}, "quota.read"),
+])
+def test_rejects_wrong_host_capability_combinations(fields, error):
+    with pytest.raises(ValueError, match=error):
+        submission.check_script(status_manifest(**fields))
+
+
 @pytest.mark.parametrize("fields,error", [
     ({"events": ["focus.finished"]}, "keyboard"),
     ({"keyboardKeys": ["1", "1"]}, "keyboard"),

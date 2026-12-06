@@ -44,7 +44,7 @@ SCRIPT_OWNERS = {"tasks": {"card"}, "status": {"status.page"}, "quota": {"quota.
 SCRIPT_CAPABILITIES = {
     "status.page", "status.canvas", "island.pinned", "action", "event", "notice",
     "timer", "storage", "settings", "card", "calendar.marker", "quota.source", "input.state",
-    "navigation.goto",
+    "navigation.goto", "quota.read", "apps.launch", "selection.read", "browser.open",
 }
 DOMAIN = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 CONTROL_ID = re.compile(r"[a-z][a-z0-9_-]{0,39}")
@@ -253,10 +253,11 @@ def check_loopback_write(manifest, capabilities):
 def check_network(manifest, capabilities):
     permissions = manifest.get("permissions")
     write = permissions == {"source.read": "loopback", "source.write": "loopback"}
+    https_post = permissions == {"source.write": "https"}
     loopback = write or permissions == {"source.read": "loopback"}
     if write:
         check_loopback_write(manifest, capabilities)
-    elif isinstance(permissions, dict) and "source.write" in permissions:
+    elif not https_post and isinstance(permissions, dict) and "source.write" in permissions:
         raise ValueError("permissions 中的 source.write 需要同时声明回环读取权限")
     elif {"writeSources", "loopbackBearer"} & manifest.keys():
         raise ValueError("writeSources 或 loopbackBearer 需要 source.write 权限")
@@ -274,22 +275,28 @@ def check_network(manifest, capabilities):
             check_refresh(manifest["refreshSeconds"], "refreshSeconds")
         return
     https = permissions == {"source.read": "https"}
-    if permissions != {} and not https:
-        raise ValueError("permissions 只支持空权限或一种只读来源：HTTPS、本机文件、回环")
+    if permissions != {} and not (https or https_post):
+        raise ValueError("permissions 须为无权限，或一种明确的数据源、网络操作权限")
     if "network" not in manifest:
-        if https or "attribution" in manifest:
+        if https or https_post or "attribution" in manifest:
             raise ValueError("HTTPS 数据源或 attribution 需要 network")
         return
 
     network = manifest["network"]
-    if not isinstance(network, dict) or network.keys() - {"hosts", "url", "sources", "minRefreshSeconds", "credential", "userUrl"}:
+    flags = {"userUrl", "userPost", "allowPrivate"}
+    if not isinstance(network, dict) or network.keys() - {"hosts", "url", "sources", "minRefreshSeconds", "credential"} - flags:
         raise ValueError("network 必须是网络配置对象")
     user_url = network.get("userUrl", False)
-    if type(user_url) is not bool:
-        raise ValueError("network.userUrl 必须为布尔值")
-    if user_url and (not https or network.get("hosts", []) != [] or {"url", "sources"} & network.keys()):
+    if any(type(network.get(flag, False)) is not bool for flag in flags):
+        raise ValueError("network.userUrl、userPost、allowPrivate 必须为布尔值")
+    if https_post != network.get("userPost", False) or https_post and (
+            not user_url or manifest["owner"] != "status" or "action" not in capabilities or "minRefreshSeconds" in network):
+        raise ValueError("network.userPost 需要独立状态页、点击动作和单一用户授权的 HTTPS 提交权限")
+    if network.get("allowPrivate", False) and (not https or user_url or "sources" in network):
+        raise ValueError("network.allowPrivate 仅用于单个白名单 HTTPS 读取来源")
+    if user_url and (not (https or https_post) or network.get("hosts", []) != [] or {"url", "sources"} & network.keys()):
         raise ValueError("network.userUrl 仅支持用户填写单个 HTTPS 数据源地址")
-    if not https and ("action" not in capabilities or network.keys() - {"userUrl"} != {"hosts"}):
+    if not (https or https_post) and ("action" not in capabilities or network.keys() - flags != {"hosts"}):
         raise ValueError("network 数据源需要 HTTPS 只读权限，打开链接需要 action")
     hosts = network.get("hosts", [])
     if not user_url and (not isinstance(hosts, list) or not 1 <= len(hosts) <= 4 or not all(map(valid_host, hosts))):
@@ -537,9 +544,18 @@ def check_script(manifest):
     events = manifest.get("events", [])
     if (("events" in manifest) != ("event" in names) or "event" in names and (
             not isinstance(events, list) or not events
-            or any(event not in ("focus.finished", "keyboard.key") for event in events)
+            or any(event not in ("focus.finished", "keyboard.key", "selection.triggered") for event in events)
             or len(set(events)) != len(events))):
         raise ValueError("声明 event 时须在 events 中订阅支持的事件，每种事件只能声明一次")
+    selection = "selection.triggered" in events
+    if selection != ("selection.read" in names) or selection and not independent_page:
+        raise ValueError("selection.read 须由独立状态页订阅 selection.triggered")
+    if "quota.read" in names and not independent_page:
+        raise ValueError("quota.read 仅适用于独立状态页")
+    if "apps.launch" in names and (not independent_page or "action" not in names):
+        raise ValueError("apps.launch 需要独立状态页和 action")
+    if "browser.open" in names and "action" not in names:
+        raise ValueError("browser.open 需要 action")
     keyboard = "keyboard.key" in events
     if keyboard != ("navigation.goto" in names) or keyboard != ("keyboardKeys" in manifest):
         raise ValueError("键盘切页须同时声明 keyboard.key、navigation.goto 和 keyboardKeys")
