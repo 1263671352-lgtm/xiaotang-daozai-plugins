@@ -348,6 +348,22 @@ def loopback_action_fields(**fields):
     }
 
 
+@pytest.mark.parametrize("writes", [False, True])
+def test_timed_loopback_status_accepts_five_second_refresh(writes):
+    fields = loopback_action_fields() if writes else {"permissions": {"source.read": "loopback"}}
+    fields.update(capabilities=["status.page", "timer", "action"], refreshSeconds=5)
+    submission.check_script(status_manifest(**fields))
+    fields["refreshSeconds"] = 4
+    with pytest.raises(ValueError, match="refreshSeconds"):
+        submission.check_script(status_manifest(**fields))
+
+
+def test_quota_loopback_keeps_sixty_second_minimum():
+    with pytest.raises(ValueError, match="refreshSeconds"):
+        submission.check_script(status_manifest(owner="quota", capabilities=["quota.source", "timer"],
+                                                permissions={"source.read": "loopback"}, refreshSeconds=5))
+
+
 def test_accepts_loopback_action_submission(plugin, monkeypatch, tmp_path):
     monkeypatch.setattr(submission, "ROOT", tmp_path)
     fields = loopback_action_fields()

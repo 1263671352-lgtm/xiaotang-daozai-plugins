@@ -197,9 +197,9 @@ def check_file_names(names, field, extensions):
         raise ValueError(f"{field} 必须列出互不重复的包内文件名")
 
 
-def check_refresh(value, field):
-    if type(value) is not int or not 60 <= value <= 86400:
-        raise ValueError(f"{field} 必须为 60 至 86400 秒的整数")
+def check_refresh(value, field, minimum=60):
+    if type(value) is not int or not minimum <= value <= 86400:
+        raise ValueError(f"{field} 必须为 {minimum} 至 86400 秒的整数")
 
 
 def valid_host(host):
@@ -255,6 +255,9 @@ def check_network(manifest, capabilities):
     write = permissions == {"source.read": "loopback", "source.write": "loopback"}
     https_post = permissions == {"source.write": "https"}
     loopback = write or permissions == {"source.read": "loopback"}
+    if "refreshSeconds" in manifest:
+        minimum = 5 if loopback and manifest["owner"] == "status" and "timer" in capabilities else 60
+        check_refresh(manifest["refreshSeconds"], "refreshSeconds", minimum)
     if write:
         check_loopback_write(manifest, capabilities)
     elif not https_post and isinstance(permissions, dict) and "source.write" in permissions:
@@ -271,8 +274,6 @@ def check_network(manifest, capabilities):
             raise ValueError("permissions 中的本机文件只读权限仅适用于独立状态页，回环只读权限适用于独立状态页和额度来源")
         if "network" in manifest or "attribution" in manifest:
             raise ValueError("本机文件或回环只读权限不能声明 network 或 attribution")
-        if owner == "status" and "refreshSeconds" in manifest:
-            check_refresh(manifest["refreshSeconds"], "refreshSeconds")
         return
     https = permissions == {"source.read": "https"}
     if permissions != {} and not (https or https_post):
