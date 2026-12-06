@@ -337,6 +337,43 @@ def test_local_source_submission(plugin, monkeypatch, tmp_path, owner, capabilit
     assert manifest["permissions"] == {"source.read": source}
 
 
+def loopback_action_fields(**fields):
+    return {
+        "permissions": {"source.read": "loopback", "source.write": "loopback"},
+        "capabilities": ["status.page", "action"],
+        "loopbackDefaultUrl": "http://[::1]:35782/status",
+        "writeSources": [{"key": "change_device", "path": "/device/change"}],
+        "loopbackBearer": True,
+        **fields,
+    }
+
+
+def test_accepts_loopback_action_submission(plugin, monkeypatch, tmp_path):
+    monkeypatch.setattr(submission, "ROOT", tmp_path)
+    fields = loopback_action_fields()
+    manifest, _ = plugin(fields=fields, check_pr=True)
+    assert manifest["writeSources"] == fields["writeSources"]
+
+
+@pytest.mark.parametrize("fields,error", [
+    ({"permissions": {"source.write": "loopback"}}, "permissions"),
+    ({"permissions": {"source.read": "loopback"}}, "source.write"),
+    ({"owner": "quota", "capabilities": ["quota.source", "status.page", "action"]}, "source.write"),
+    ({"capabilities": ["status.page"]}, "source.write"),
+    ({"loopbackDefaultUrl": "http://localhost:0/status"}, "loopbackDefaultUrl"),
+    ({"loopbackDefaultUrl": "http://localhost@other.test/status"}, "loopbackDefaultUrl"),
+    ({"loopbackDefaultUrl": "http://127.0.0.1/status#fragment"}, "loopbackDefaultUrl"),
+    ({"loopbackDefaultUrl": "https://localhost/status"}, "loopbackDefaultUrl"),
+    ({"loopbackBearer": "true"}, "loopbackBearer"),
+    ({"writeSources": [{"key": "x", "path": "/%2e%2e/status"}]}, "writeSources"),
+    ({"writeSources": [{"key": "x", "path": "//other.test"}]}, "writeSources"),
+    ({"writeSources": [{"key": "x", "path": "/valid"}] * 2}, "writeSources"),
+])
+def test_loopback_action_submission_rejects_invalid_grants(fields, error):
+    with pytest.raises(ValueError, match=error):
+        submission.check_script(status_manifest(**loopback_action_fields(**fields)))
+
+
 @pytest.mark.parametrize("source", ["loopback", "file"])
 @pytest.mark.parametrize("fields,error", [
     ({"owner": "tasks", "capabilities": ["card", "status.page"]}, "权限"),
@@ -572,6 +609,81 @@ def test_rejects_invalid_network(network):
 def test_rejects_attribution_from_another_host():
     with pytest.raises(ValueError, match="attribution"):
         submission.check_script(status_manifest(**https_fields(), attribution={"label": "来源", "url": "https://other.test"}))
+
+
+def test_accepts_user_https_address_submission(plugin, monkeypatch, tmp_path):
+    monkeypatch.setattr(submission, "ROOT", tmp_path)
+    network = {"userUrl": True, "credential": {"label": "访问密钥", "header": "X-Api-Key"}}
+    manifest, _ = plugin(fields={"permissions": {"source.read": "https"}, "network": network},
+                         check_pr=True)
+    assert manifest["network"] == network
+
+
+@pytest.mark.parametrize("network,error", [
+    ({"userUrl": "true"}, "userUrl"),
+    ({"hosts": ["example.test"]}, "userUrl"),
+    ({"url": "https://example.test"}, "userUrl"),
+    ({"sources": []}, "userUrl"),
+    ({"credentials": []}, "network"),
+    ({"credential": {"label": "令牌", "header": "Host"}}, "credential"),
+    ({"credential": {"label": "令牌", "header": "X-Token", "exchange": {}}}, "credential"),
+])
+def test_rejects_user_https_address_with_unapproved_options(network, error):
+    with pytest.raises(ValueError, match=error):
+        submission.check_script(status_manifest(
+            permissions={"source.read": "https"}, network={"userUrl": True, **network},
+        ))
+
+
+def test_accepts_keyboard_navigation_submission(plugin, monkeypatch, tmp_path):
+    monkeypatch.setattr(submission, "ROOT", tmp_path)
+    fields = {"capabilities": ["status.page", "event", "navigation.goto"],
+              "events": ["focus.finished", "keyboard.key"], "keyboardKeys": ["0", "9"]}
+    manifest, _ = plugin(fields=fields, check_pr=True)
+    assert manifest["events"] == fields["events"]
+
+
+@pytest.mark.parametrize("fields,error", [
+    ({"events": ["focus.finished"]}, "keyboard"),
+    ({"keyboardKeys": ["1", "1"]}, "keyboard"),
+    ({"keyboardKeys": ["F1"]}, "keyboard"),
+    ({"capabilities": ["status.page", "event"]}, "navigation.goto"),
+    ({"owner": "quota", "capabilities": ["quota.source", "event", "navigation.goto"]}, "navigation.goto"),
+])
+def test_rejects_keyboard_navigation_without_scoped_subscription(fields, error):
+    manifest = {"capabilities": ["status.page", "event", "navigation.goto"],
+                "events": ["keyboard.key"], "keyboardKeys": ["1"], **fields}
+    with pytest.raises(ValueError, match=error):
+        submission.check_script(status_manifest(**manifest))
+
+
+def read_only_settings(**fields):
+    return {
+        "api": 2, "data": ["models.json"],
+        "settingsInfo": [{"title": "模型", "source": {"file": "models.json", "rows": "models"},
+                          "labelField": "name", "valueFields": ["slots", "online"]}],
+        **fields,
+    }
+
+
+def test_accepts_current_sdk_read_only_settings(plugin, monkeypatch, tmp_path):
+    monkeypatch.setattr(submission, "ROOT", tmp_path)
+    data = {"models": [{"name": "Example", "slots": 3, "online": True}]}
+    manifest, _ = plugin(fields=read_only_settings(), extras={"models.json": json.dumps(data).encode()},
+                         check_pr=True)
+    assert manifest["api"] == 2
+
+
+@pytest.mark.parametrize("fields,data,error", [
+    ({"api": 1}, {"models": []}, "settingsInfo"),
+    ({"api": 3}, {"models": []}, "api"),
+    ({"data": []}, {}, "settingsInfo"),
+    ({}, {"other": []}, "settingsInfo"),
+    ({}, {"models": [{}]}, "settingsInfo"),
+])
+def test_rejects_invalid_read_only_settings(plugin, fields, data, error):
+    with pytest.raises(ValueError, match=error):
+        plugin(fields=read_only_settings(**fields), extras={"models.json": json.dumps(data).encode()})
 
 
 def test_accepts_package_data_at_limits(plugin):
