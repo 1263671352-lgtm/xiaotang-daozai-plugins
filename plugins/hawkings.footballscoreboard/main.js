@@ -720,6 +720,25 @@ function buildMatch(event, whoList, today, offset, now, whoById) {
 // 主记分板 17 场覆盖英超/西甲/意甲/德甲（欧冠比赛日会被欧冠占满），中超、法甲各走一路独立分片；
 // 只解析关注球队所在的直播事件，避免整块 JSON 解析。
 const BOARD_KEYS = ["board", "chn", "fra"];
+// chn 只装中超 16 队、fra 只装法甲 18 队。关注球队里没有这两个联赛的球队时，这两路响应不必解析：
+// 省掉一次几十 KB 的字符串扫描，给单次刷新的 30 ms 计算预算留余量。
+const SOURCE_LEAGUE = { chn: "csl", fra: "ligue1" };
+
+function neededSourceKeys(teams) {
+    const keys = ["board"];
+    const ids = new Set((teams || []).map(team => String(team.id)));
+    for (const key of BOARD_KEYS) {
+        const league = SOURCE_LEAGUE[key];
+        if (!league) continue;
+        for (const id of LEAGUE_TEAMS[league] || []) {
+            if (ids.has(String(id))) {
+                keys.push(key);
+                break;
+            }
+        }
+    }
+    return keys;
+}
 
 function cacheAgeText(at, now) {
     const minutes = Math.max(1, Math.floor((now - at) / 60000));
@@ -727,7 +746,7 @@ function cacheAgeText(at, now) {
     return `${Math.floor(minutes / 60)} 小时前`;
 }
 
-function parseSources(sources, whoList, today, offset, now, storage, wantPreToday) {
+function parseSources(sources, whoList, today, offset, now, storage, wantPreToday, wantKeys) {
     const bag = sources && typeof sources === "object" ? sources : {};
     const cacheBag = storage && storage.sourceCache && typeof storage.sourceCache === "object" ? storage.sourceCache : {};
     const byId = new Map();
@@ -754,7 +773,14 @@ function parseSources(sources, whoList, today, offset, now, storage, wantPreToda
         }
     };
 
+    const wanted = wantKeys && typeof wantKeys.indexOf === "function" ? wantKeys : BOARD_KEYS;
+
     for (const key of BOARD_KEYS) {
+        // 关注球队不涉及这个联赛，分片整块跳过；既不算有效也不算故障，不覆盖上一份缓存。
+        if (wanted.indexOf(key) < 0) {
+            sourceStates[key] = { status: "skipped", at: 0 };
+            continue;
+        }
         const source = bag[key];
         const status = source && typeof source.status === "string" ? source.status : "unconfigured";
         if (status === "unconfigured") unconfigured = true;
@@ -1642,7 +1668,8 @@ function compute(input) {
         storage.remindDay !== today && !storage.sent.includes(dayId) &&
         new Date(now + offset * 60000).getUTCHours() >= 8;
 
-    const board = parseSources(input && input.sources, teams, today, offset, now, storage, wantPreToday);
+    const board = parseSources(input && input.sources, teams, today, offset, now, storage, wantPreToday,
+        neededSourceKeys(teams));
     const gapMatch = liveGapMatch(teams, board, offset, now);
     const finishedList = trackFinished(storage, board, now);
     const liveBoard = board.matches.some(match => match.state === "in");

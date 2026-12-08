@@ -1,0 +1,107 @@
+{
+  "id": "lesemajesty.cloud-white",
+  "name": "悬浮白云",
+  "author": "lesemajesty",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "material",
+  "entry": "material.wgsl",
+  "cover": "cover.png",
+  "owner": "appearance",
+  "capabilities": [
+    "appearance.material",
+    "settings"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "screen.backdrop": true
+  },
+  "material": {
+    "controls": false,
+    "spring": {
+      "stiffness": 1,
+      "damping": 0.45
+    },
+    "shadow": 0.35,
+    "foreground": "skin"
+  },
+  "settings": [
+    {
+      "key": "whiteness",
+      "label": "白度",
+      "type": "number",
+      "min": 85,
+      "max": 100,
+      "step": 1,
+      "default": "97",
+      "unit": "%",
+      "precision": 0
+    },
+    {
+      "key": "shade",
+      "label": "云影",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": "30",
+      "unit": "%",
+      "precision": 0
+    },
+    {
+      "key": "mist",
+      "label": "云雾流动",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": "45",
+      "unit": "%",
+      "precision": 0
+    },
+    {
+      "key": "cool",
+      "label": "冷调",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": "55",
+      "unit": "%",
+      "precision": 0
+    },
+    {
+      "key": "cursor",
+      "label": "鼠标阴影",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": "60",
+      "unit": "%",
+      "precision": 0
+    },
+    {
+      "key": "blur",
+      "label": "背景模糊",
+      "type": "number",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "default": "10",
+      "unit": "px",
+      "precision": 0
+    },
+    {
+      "key": "trans",
+      "label": "透过度",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": "8",
+      "unit": "%",
+      "precision": 0
+    }
+  ]
+}

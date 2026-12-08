@@ -1,0 +1,338 @@
+{
+  "id": "yzq.codextask",
+  "name": "Codex 任务监控",
+  "author": "小叶不想敲代码",
+  "version": "1.11.5",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "settings",
+    "storage",
+    "timer",
+    "notice",
+    "status.page",
+    "status.canvas",
+    "island.pinned",
+    "action"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "loopback"
+  },
+  "settings": [
+    {
+      "key": "style-editor",
+      "label": "打开样式面板（滑动条 / 预览 / 恢复默认）",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "legacy-codex-notice",
+      "label": "旧测试版通知兼容（ChatGPT 图标及会话跳转；官方原版请关闭）",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "quota-style",
+      "label": "额度图形",
+      "type": "choice",
+      "default": "arc",
+      "choices": [
+        {
+          "value": "ring",
+          "label": "圆环"
+        },
+        {
+          "value": "line",
+          "label": "直线"
+        },
+        {
+          "value": "arc",
+          "label": "弧线"
+        }
+      ]
+    },
+    {
+      "key": "task-style",
+      "label": "运行指示图形",
+      "type": "choice",
+      "default": "ring",
+      "choices": [
+        {
+          "value": "ring",
+          "label": "旋转圆环"
+        },
+        {
+          "value": "line",
+          "label": "呼吸直线"
+        },
+        {
+          "value": "arc",
+          "label": "旋转弧线"
+        }
+      ]
+    },
+    {
+      "key": "color-editor",
+      "label": "打开自定义调色板（在功能页查看）",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "density",
+      "label": "布局间距",
+      "type": "choice",
+      "default": "comfortable",
+      "choices": [
+        {
+          "value": "comfortable",
+          "label": "舒展"
+        },
+        {
+          "value": "compact",
+          "label": "紧凑"
+        }
+      ]
+    },
+    {
+      "key": "surface",
+      "label": "背景样式",
+      "type": "choice",
+      "default": "card",
+      "choices": [
+        {
+          "value": "card",
+          "label": "圆角卡片"
+        },
+        {
+          "value": "plain",
+          "label": "极简透明"
+        }
+      ]
+    },
+    {
+      "key": "text-size",
+      "label": "任务文字大小",
+      "type": "number",
+      "min": 10,
+      "max": 22,
+      "step": 1,
+      "default": "14"
+    },
+    {
+      "key": "font-name",
+      "label": "字体包名称（跟随岛仔=默认）",
+      "type": "text",
+      "default": "跟随岛仔"
+    },
+    {
+      "key": "font-weight",
+      "label": "文字字重",
+      "type": "choice",
+      "default": "400",
+      "choices": [
+        {
+          "value": "400",
+          "label": "常规"
+        },
+        {
+          "value": "600",
+          "label": "中等"
+        },
+        {
+          "value": "700",
+          "label": "粗体"
+        }
+      ]
+    },
+    {
+      "key": "title-size",
+      "label": "标题字号",
+      "type": "number",
+      "min": 12,
+      "max": 26,
+      "step": 1,
+      "default": "18"
+    },
+    {
+      "key": "detail-size",
+      "label": "Token与说明字号",
+      "type": "number",
+      "min": 8,
+      "max": 16,
+      "step": 1,
+      "default": "10"
+    },
+    {
+      "key": "quota-size",
+      "label": "额度数字字号",
+      "type": "number",
+      "min": 16,
+      "max": 32,
+      "step": 1,
+      "default": "22"
+    },
+    {
+      "key": "padding",
+      "label": "左右留白",
+      "type": "number",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "default": "8"
+    },
+    {
+      "key": "row-height",
+      "label": "任务行高（舒展模式）",
+      "type": "number",
+      "min": 44,
+      "max": 120,
+      "step": 1,
+      "default": "64"
+    },
+    {
+      "key": "block-gap",
+      "label": "卡片与区块间距",
+      "type": "number",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "default": "8"
+    },
+    {
+      "key": "corner-radius",
+      "label": "卡片圆角",
+      "type": "number",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "default": "14"
+    },
+    {
+      "key": "show-reset-calendar",
+      "label": "显示推算重置时间日历",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "quota-layout",
+      "label": "额度排列方式",
+      "type": "choice",
+      "default": "row",
+      "choices": [
+        {
+          "value": "row",
+          "label": "横向排列"
+        },
+        {
+          "value": "column",
+          "label": "纵向排列"
+        }
+      ]
+    },
+    {
+      "key": "block-order",
+      "label": "内容顺序",
+      "type": "choice",
+      "default": "tasks-first",
+      "choices": [
+        {
+          "value": "tasks-first",
+          "label": "任务在上"
+        },
+        {
+          "value": "quota-first",
+          "label": "额度在上"
+        }
+      ]
+    },
+    {
+      "key": "panel-height",
+      "label": "面板最大高度",
+      "type": "number",
+      "min": 180,
+      "max": 360,
+      "step": 1,
+      "default": "360"
+    },
+    {
+      "key": "gauge-radius",
+      "label": "圆环与弧线半径",
+      "type": "number",
+      "min": 18,
+      "max": 40,
+      "step": 1,
+      "default": "31"
+    },
+    {
+      "key": "stroke-width",
+      "label": "图形线宽",
+      "type": "number",
+      "min": 1,
+      "max": 8,
+      "step": 1,
+      "default": "4"
+    },
+    {
+      "key": "show-update",
+      "label": "显示额度采样时间",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "notify-complete",
+      "label": "任务完成时提醒",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "title",
+      "label": "常驻显示名称",
+      "type": "text",
+      "default": "Codex"
+    },
+    {
+      "key": "keep-done",
+      "label": "完成任务保留分钟数",
+      "type": "number",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "default": "5"
+    },
+    {
+      "key": "project",
+      "label": "项目目录名筛选（* 表示全部）",
+      "type": "text",
+      "default": "*"
+    },
+    {
+      "key": "max-tasks",
+      "label": "最多显示会话数",
+      "type": "number",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "default": "3"
+    }
+  ],
+  "refreshSeconds": 60,
+  "navigationIcon": {
+    "path": "M4 5H20V17H4Z M8 21H16 M12 17V21 M7 11L10 8L13 13L17 9",
+    "background": "#587CA8"
+  },
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#78A6F5",
+      "surface": "plain"
+    }
+  }
+}

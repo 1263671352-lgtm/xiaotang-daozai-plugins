@@ -17,6 +17,7 @@ function address(value) {
 function savedTargets(values) {
     const targets = [];
     for (let slot = 1; slot <= 4; slot++) {
+        if (String(values["enable" + slot]) === "false") continue;
         const raw = String(values["host" + slot] || "").trim();
         if (!raw || raw === "未设置") continue;
         const entry = address(raw);
@@ -65,9 +66,11 @@ function waiting(label, detail, state, selected) {
         storage: { selected: selected || "", records: [] } };
 }
 
-function labelFor(device, settings, index) {
-    const name = String(settings["name" + (device.slot || index + 1)] || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
-    return Array.from(name && name !== "跟随 SSH 名称" ? name : device.id.split("@").pop()).slice(0, 22).join("");
+function labelFor(device, settings, index, assistant) {
+    const clean = value => String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    const legacy = clean(settings["name" + (device.slot || index + 1)]);
+    const name = (assistant && clean(device.name)) || (legacy !== "跟随 SSH 名称" && legacy) || device.id.split("@").pop();
+    return Array.from(name).slice(0, 22).join("");
 }
 
 function makeRecord(device, previous, now) {
@@ -159,18 +162,58 @@ function rankPanel(nodes, d, rank, modes, y) {
 
 function pinnedMetrics(name, entries) {
     if (!entries.length) return null;
-    const pages=[];
-    for (let i=0; i<entries.length; i+=3) {
-        const nodes=[caption(name,1,9,8,"$text",72,true)];
-        entries.slice(i,i+3).forEach((m,j)=>{
-            const slot=j+1,x=(slot%2)*78,y=9+10*Math.floor(slot/2);
-            const short = m.value.replace(/\s*([KMGT])iB/g,"$1").replace(" °C","°");
-            nodes.push(caption(m.label,x+1,y,8,m.color,35),
-                {...caption(short,x+74,y,8,"$text",40,true),align:"right"});
+    const byKey = new Map(entries.map(metric => [metric.key, metric]));
+    const nameWidth = 46;
+    const columns = [
+        { keys: ["cpu", "gpu"], width: 48, valueWidth: 23 },
+        { keys: ["memory", "vram"], width: byKey.has("vram") ? 62 : 48, valueWidth: byKey.has("vram") ? 38 : 23 },
+        { keys: ["cputemp", "gputemp"], width: 64, valueWidth: 23 },
+        { keys: ["disk"], width: 46, valueWidth: 22 },
+        { keys: ["down", "up"], width: 66, valueWidth: 51 }
+    ];
+    const colors = { cpu: "#63DACF", gpu: "#AB9CF5", memory: "#E9BD75",
+        vram: "#AB9CF5", cputemp: "#63DACF", gputemp: "#AB9CF5",
+        disk: "#F092AA", down: "#6EB2FA", up: "#ADCFF7" };
+    const labels = { vram: "显存", cputemp: "CPU温度", gputemp: "显卡温度", disk: "磁盘", down: "↓", up: "↑" };
+    const newPage = () => ({
+        width: nameWidth,
+        nodes: [
+            caption(name, 1, 14.25, 9, "#ECF0F4", nameWidth - 6, true),
+            { line: [nameWidth - 2, 4, nameWidth - 2, 19], stroke: "#2C3037", width: 1 }
+        ]
+    });
+    const pages = [];
+    let page = newPage();
+    for (const column of columns) {
+        const items = column.keys.map(key => byKey.get(key)).filter(Boolean);
+        if (!items.length) continue;
+        if (page.width + column.width > 156) {
+            pages.push(page);
+            page = newPage();
+        }
+        const x = page.width;
+        items.forEach((metric, row) => {
+            const baseline = 8.5 + row * 11.5;
+            const rate = metric.key === "down" || metric.key === "up";
+            const value = metric.value.replace(" °C", "°C");
+            const valueWidth = column.valueWidth;
+            page.nodes.push(
+                { ...caption(labels[metric.key] || metric.label, x + 2, baseline,
+                    rate ? 8.5 : 8, colors[metric.key], column.width - valueWidth - 7), weight: rate ? 700 : 600 },
+                { ...caption(value, x + column.width - 4, baseline,
+                    rate ? 9.5 : 9, "#ECF0F4", valueWidth, true), align: "right" }
+            );
         });
-        pages.push({width:156,nodes});
+        page.width += column.width;
     }
-    return {canvas:pages.length===1?pages[0]:pages};
+    pages.push(page);
+    const width = Math.max(...pages.map(slide => slide.width));
+    // The island measures visible bounds per slide, so reserve the same right edge on each.
+    for (const slide of pages) {
+        slide.width = width;
+        slide.nodes.push(box(width - 5, 0, 1, 1, 0, "#00000000"));
+    }
+    return { canvas: pages.length === 1 ? pages[0] : pages };
 }
 
 function usage(used, total) {
@@ -186,32 +229,45 @@ function ageText(seen, now) {
 function view(input, clicked) {
     const storage = input.storage || {};
     const source = input.source;
+    const settings = input.settings || {};
     if (!source || source.status === "unconfigured")
         return waiting("等待授权", "在「已安装」中授权 " + ENDPOINT, "idle");
     if (source.status !== "ready")
-        return waiting("采集器未连接", "在 Windows 上启动采集器，再检查回环地址。", "offline", storage.selected);
-    let devices;
+        return waiting("采集器未连接", "请启动服务器连接助手，或按 README 启动 Node.js 采集器。", "offline", storage.selected);
+    let devices, assistant, onlineOnly;
     try {
         const data = JSON.parse(source.text);
+        assistant = data.assistant === true;
+        onlineOnly = assistant ? data.onlineOnly !== false : String(settings.onlineonly) !== "false";
         if (data.version === 1 && data.issue) return waiting("检查采集设置", String(data.issue).slice(0, 90), "idle", storage.selected);
         if (data.version === 1 && Array.isArray(data.devices) && !data.devices.length)
-            return waiting("等待设备地址", "在「服务器监视」填入 SSH 地址，然后保存设置。", "idle", storage.selected);
+            return waiting("等待启用设备", assistant ? "打开服务器连接助手，添加或启用要监控的设备。" :
+                "在插件设置中启用设备并填写 SSH 地址，例如 alice@192.0.2.10。", "idle", storage.selected);
         devices = data.version === 1 && data.devices;
         if (!Array.isArray(devices) || !devices.length || devices.length > 4 ||
             !devices.every(d => d && typeof d.id === "string" && address(d.id)?.id === d.id) ||
             new Set(devices.map(d => d.id)).size !== devices.length) throw Error();
     } catch (_) {
-        return waiting("采集数据有误", "请确认授权地址指向服务器监视采集器的 /status。", "error", storage.selected);
+        return waiting("采集数据有误", "请确认授权地址指向服务器监视采集器的 /status。", "offline", storage.selected);
     }
     const now = Math.floor((Number.isFinite(input.now) ? input.now : Date.now()) / 1000);
     const previous = Array.isArray(storage.records) ? storage.records : [];
+    devices = devices.map((d, i) => ({ ...d, slot: d.slot || i + 1 }))
+        .filter(d => assistant || String(settings["enable" + d.slot]) !== "false");
+    if (!devices.length) return waiting("没有启用的设备", "在设置中启用要监控的设备并保存。", "idle");
     const records = devices.map(d => makeRecord(d, previous.find(p => p && p.id === d.id), now));
-    const names = devices.map((d, i) => labelFor(d, input.settings || {}, i));
+    if (onlineOnly) {
+        devices = devices.filter(d => records.find(r => r.id === d.id).live);
+        if (!devices.length) return waiting("暂无在线设备", assistant ? "在服务器连接助手里查看连接状态，或点「测试连接」。" :
+            "检查采集器输出，确认 SSH 地址、当前网络和登录凭据。", "offline", storage.selected);
+    }
+    const names = devices.map((d, i) => labelFor(d, settings, i, assistant));
     const clickedSlot = /^device[1-4]$/.test(clicked || "") ? Number(clicked.slice(-1)) - 1 : -1;
     let index = devices.findIndex(d => d.id === storage.selected);
-    if (devices[clickedSlot]) index = clickedSlot;
+    const chosen = devices.findIndex(d => d.slot === clickedSlot + 1);
+    if (clickedSlot >= 0 && chosen >= 0) index = chosen;
     if (index < 0) index = 0;
-    const d = devices[index], record = records[index], name = names[index];
+    const d = devices[index], record = records.find(r => r.id === d.id), name = names[index];
     const state = record.live ? "running" : d.state === "pending" ? "idle" : "offline";
     const rankModes = ["mem", "threads", "cpu"];
     const rank = rankModes.includes(clicked) ? clicked : rankModes.includes(storage.rank) ? storage.rank : "mem";
@@ -221,7 +277,7 @@ function view(input, clicked) {
     const nodes = [caption(name, 14, 20, 15, "$text", 150, true),
         caption(record.live ? d.os + " · SSH" : "SSH", 166, 19, 10, "$muted", 90)];
     if (devices.length>1) {
-        const hit={action:"device"+((index+1)%devices.length+1)};
+        const hit={action:"device"+devices[(index+1)%devices.length].slot};
         nodes.push({...box(292,4,81,21,5,"$card"),hit},
             {...caption("设备 "+(index+1)+"/"+devices.length+"  ›",300,18,10,"$text",70),hit});
     }
@@ -244,8 +300,8 @@ function view(input, clicked) {
         height=Math.max(40,y+4);
         pinned=pinnedMetrics(name,all.filter(m=>m.pin));
     } else {
-        const reason = { auth: "SSH 认证失败，请检查密钥或 ssh-agent。",
-            trust: "请在终端连接并核对主机指纹。",
+        const reason = { auth: assistant ? "认证失败，请在连接助手里重新测试。" : "认证失败，请检查 SSH 登录凭据。",
+            trust: assistant ? "请在连接助手里测试连接，并核对主机指纹。" : "请在终端连接并核对主机指纹。",
             system: "远端系统或采样命令不受支持。",
             ssh: "SSH 连接失败，请检查主机、网络和 SSH 配置。",
             timeout: "SSH 连接或采样超时。", missing: "Windows 未找到 OpenSSH 客户端。" };
@@ -253,11 +309,7 @@ function view(input, clicked) {
         nodes.push(caption(detail, 14, 43, 12, "$text", 367),
             caption(ageText(record.seen, now), 14, 62, 10, "$muted", 367));
     }
-    const status = { state, label: name };
-    if (record.live) {
-        status.observed_at = d.at;
-        status.expires_at = d.at + 150;
-    }
+    const status = { state, label: name, summary: record.live ? "在线 · CPU " + Math.round(d.cpu) + "%" : (d.state === "pending" ? "正在连接" : "离线") };
     return { status, canvas: { height, nodes },
         ...(pinned ? {pinned} : {}),
         storage: { selected: d.id, records, rank, gpu: gpuIndex } };
@@ -451,9 +503,9 @@ df -Pk "$volume" | awk 'NR==2 {gsub(/%/,"",$5); printf "diskTotal=%.0f\ndiskPct=
             return savedTargets(record.values || {});
         } catch (_) { return { issue: "请从本地模板安装并启用服务器监视。" }; }
     }
-    function update() {
+    function update(sample = true) {
         const now = Date.now();
-        if (now - lastCheck < 1000) return;
+        if (sample && now - lastCheck < 1000) return;
         lastCheck = now;
         const next = config();
         issue = next.issue;
@@ -461,78 +513,169 @@ df -Pk "$volume" | awk 'NR==2 {gsub(/%/,"",$5); printf "diskTotal=%.0f\ndiskPct=
         for (const target of next.targets || []) {
             const entry = current.get(target.id) || { sample: { id: target.id, state: "pending" }, last: 0 };
             entry.slot = target.slot;
+            entry.target = target;
             entries.set(target.id, entry);
-            if (now - entry.last >= 30000) {
+            if (sample && !entry.busy && now - entry.last >= 30000) {
                 entry.last = now;
                 collect(target, entry);
             }
         }
+        for (const [id, entry] of current) if (!entries.has(id)) {
+            entry.secret = undefined;
+            entry.child?.kill();
+        }
         current = entries;
     }
-    const sshOptions = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+    const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes",
         "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no",
         "-o", "ConnectTimeout=6", "-o", "ConnectionAttempts=1"];
-    function collect(target, entry) {
+    async function collect(target, entry) {
+        if (entry.busy) return;
+        entry.busy = true;
         const {host, port, id} = target;
-        const child = execFile("ssh", [...sshOptions, "-p", String(port), host, "sh -s"], {
-            timeout: 15000, maxBuffer: 64 * 1024, windowsHide: true, encoding: "utf8"
-        }, (err, stdout, stderr) => {
-            const fields = Object.create(null);
-            const ranks = { mem: [], cpu: [], threads: [] }, gpus = [];
-            for (const line of stdout.split(/\r?\n/)) {
-                const m = /^([a-zA-Z]+)=(.+)$/.exec(line);
-                if (!m) continue;
-                const [, key, value] = m;
-                if (key === "nvidia" || key === "amd") {
-                    const [name, load, temp, used, total] = value.split("|");
-                    const number = (v, scale) => /^\d+(\.\d+)?$/.test(v) ? Number(v) * scale : null;
-                    const unit = key === "amd" ? 1 : 1048576;
-                    if (gpus.length < 32) gpus.push({ name: (key === "amd" ? "AMD " : "") + name.slice(0, 50),
-                        load: number(load, 1), temp: number(temp, key === "amd" ? 0.001 : 1),
-                        used: number(used, unit), total: number(total, unit) });
-                } else if (["mem", "threads", "cpuRank"].includes(key)) {
-                    const row = /^(\d+)\|(\d+(?:\.\d+)?)\|(.+)$/.exec(value);
-                    const list = ranks[key === "cpuRank" ? "cpu" : key];
-                    if (row && list.length < 4) list.push({ pid: Number(row[1]), value: Number(row[2]) * (key === "mem" ? 1024 : 1),
-                        name: row[3].replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 50) });
-                } else fields[key] = value;
-            }
-            const cpu = Number(fields.cpu);
-            let error;
-            if (err?.killed) error = "timeout";
-            else if (err?.code === "ENOENT") error = "missing";
-            else if (/host key verification failed|host identification has changed/i.test(stderr)) error = "trust";
-            else if (/permission denied|authentication failed/i.test(stderr)) error = "auth";
-            else if (err?.code === 3) error = "system";
-            else if (err) error = "ssh";
-            else if (!bounded(cpu, 0, 100) || !["Linux", "Darwin"].includes(fields.os)) error = "system";
-            const at = Math.floor(Date.now() / 1000);
-            if (error) {
-                if (entry.sample.error !== error) console.error(id + " · " + error + " · " + stderr.trim().split(/\r?\n/).slice(-1)[0]);
-                entry.sample = { id, state: "offline", error, at };
-                return;
-            }
-            const result = { id, state: "ready", at, cpu, os: fields.os === "Darwin" ? "macOS" : "Linux" };
-            for (const key of ["cores", "memTotal", "memUsed", "diskTotal", "diskPct", "rx", "tx"]) {
-                if (/^\d+$/.test(fields[key]) && Number.isSafeInteger(Number(fields[key]))) result[key] = Number(fields[key]);
-            }
-            if (bounded(Number(fields.cpuTemp), -30, 140)) result.cpuTemp = Number(fields.cpuTemp);
-            if (fields.os === "Darwin" && (fields.gpuLoad !== undefined || fields.gpuTemp !== undefined)) {
-                const apple = /^Apple M/.test(fields.chip || "");
-                gpus.push({ name: apple ? fields.chip.slice(0, 48) : "GPU", shared: apple,
-                    load: Number(fields.gpuLoad), temp: Number(fields.gpuTemp),
-                    used: apple ? Number(fields.gpuShared) : null });
-            }
-            result.gpus = gpus;
-            result.ranks = ranks;
-            if (fields.iface) result.iface = fields.iface.slice(0, 40);
-            if (entry.sample.state !== "ready") console.log(id + " · " + result.os + " · 已连接");
-            entry.sample = result;
-        });
-        child.stdin.on("error", () => {}); // SSH may exit before consuming stdin.
-        child.stdin.end(probe.replace(/\r\n/g, "\n"));
+        let channel;
+        try {
+            const options = [...sshOptions];
+            let env;
+            if (entry.secret) {
+                const { randomUUID } = require("node:crypto");
+                const pipe = "\\\\.\\pipe\\daozai-ssh-" + randomUUID();
+                const nonce = randomUUID();
+                channel = require("node:net").createServer(socket => {
+                    socket.on("error", () => {});
+                    socket.setTimeout(2500, () => socket.destroy());
+                    let request = "";
+                    socket.on("data", chunk => {
+                        request += chunk;
+                        if (!nonce.startsWith(request)) socket.destroy();
+                        else if (request === nonce) socket.end(entry.secret || "");
+                    });
+                });
+                await new Promise((ok, fail) => channel.once("error", fail).listen(pipe, ok));
+                env = { ...process.env, SSH_ASKPASS: process.execPath, SSH_ASKPASS_REQUIRE: "force",
+                    DISPLAY: "daozai", DAOZAI_ASK_PIPE: pipe, DAOZAI_ASK_NONCE: nonce,
+                    NODE_OPTIONS: "--require " + JSON.stringify(__filename.replace(/\\/g, "/")) };
+                options.push("-o", "BatchMode=no", "-o", "PreferredAuthentications=password",
+                    "-o", "NumberOfPasswordPrompts=1");
+            } else options.push("-o", "BatchMode=yes");
+            await new Promise(resolve => {
+                const child = execFile("ssh", [...options, "-p", String(port), host, "sh -s"], {
+                    env, timeout: 15000, maxBuffer: 64 * 1024, windowsHide: true, encoding: "utf8"
+                }, (err, stdout, stderr) => {
+                    resolve();
+                    const fields = Object.create(null);
+                    const ranks = { mem: [], cpu: [], threads: [] }, gpus = [];
+                    for (const line of stdout.split(/\r?\n/)) {
+                        const m = /^([a-zA-Z]+)=(.+)$/.exec(line);
+                        if (!m) continue;
+                        const [, key, value] = m;
+                        if (key === "nvidia" || key === "amd") {
+                            const [name, load, temp, used, total] = value.split("|");
+                            const number = (v, scale) => /^\d+(\.\d+)?$/.test(v) ? Number(v) * scale : null;
+                            const unit = key === "amd" ? 1 : 1048576;
+                            if (gpus.length < 32) gpus.push({ name: (key === "amd" ? "AMD " : "") + name.slice(0, 50),
+                                load: number(load, 1), temp: number(temp, key === "amd" ? 0.001 : 1),
+                                used: number(used, unit), total: number(total, unit) });
+                        } else if (["mem", "threads", "cpuRank"].includes(key)) {
+                            const row = /^(\d+)\|(\d+(?:\.\d+)?)\|(.+)$/.exec(value);
+                            const list = ranks[key === "cpuRank" ? "cpu" : key];
+                            if (row && list.length < 4) list.push({ pid: Number(row[1]), value: Number(row[2]) * (key === "mem" ? 1024 : 1),
+                                name: row[3].replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 50) });
+                        } else fields[key] = value;
+                    }
+                    const cpu = Number(fields.cpu);
+                    let error;
+                    if (err?.killed) error = "timeout";
+                    else if (err?.code === "ENOENT") error = "missing";
+                    else if (/host key verification failed|host identification has changed/i.test(stderr)) error = "trust";
+                    else if (/permission denied|authentication failed/i.test(stderr)) error = "auth";
+                    else if (err?.code === 3) error = "system";
+                    else if (err) error = "ssh";
+                    else if (!bounded(cpu, 0, 100) || !["Linux", "Darwin"].includes(fields.os)) error = "system";
+                    const at = Math.floor(Date.now() / 1000);
+                    if (error) {
+                        if (error === "auth") entry.secret = undefined;
+                        if (entry.sample.error !== error) console.error(id + " · " + error + " · " + stderr.trim().split(/\r?\n/).slice(-1)[0]);
+                        entry.sample = { id, state: "offline", error, at };
+                        return;
+                    }
+                    const result = { id, state: "ready", at, cpu, os: fields.os === "Darwin" ? "macOS" : "Linux" };
+                    for (const key of ["cores", "memTotal", "memUsed", "diskTotal", "diskPct", "rx", "tx"]) {
+                        if (/^\d+$/.test(fields[key]) && Number.isSafeInteger(Number(fields[key]))) result[key] = Number(fields[key]);
+                    }
+                    if (bounded(Number(fields.cpuTemp), -30, 140)) result.cpuTemp = Number(fields.cpuTemp);
+                    if (fields.os === "Darwin" && (fields.gpuLoad !== undefined || fields.gpuTemp !== undefined)) {
+                        const apple = /^Apple M/.test(fields.chip || "");
+                        gpus.push({ name: apple ? fields.chip.slice(0, 48) : "GPU", shared: apple,
+                            load: Number(fields.gpuLoad), temp: Number(fields.gpuTemp),
+                            used: apple ? Number(fields.gpuShared) : null });
+                    }
+                    result.gpus = gpus;
+                    result.ranks = ranks;
+                    if (fields.iface) result.iface = fields.iface.slice(0, 40);
+                    if (entry.sample.state !== "ready") console.log(id + " · " + result.os + " · 已连接");
+                    entry.sample = result;
+                });
+                entry.child = child;
+                child.stdin.on("error", () => {}); // SSH may exit before consuming stdin.
+                child.stdin.end(probe.replace(/\r\n/g, "\n"));
+            });
+        } catch (_) {
+            entry.sample = { id, state: "offline", error: "ssh" };
+        } finally {
+            if (channel?.listening) channel.close();
+            entry.busy = false;
+            entry.child = undefined;
+        }
     }
-    const server = http.createServer((req, res) => {
+    const origin = "http://127.0.0.1:17863";
+    const token = require("node:crypto").randomUUID();
+    const errors = { auth: "认证失败，请检查密码或密钥；服务器须允许所选登录方式。",
+        trust: "主机指纹未获信任或已变化。请先在终端核对指纹。",
+        ssh: "无法连接，请检查地址、端口、网络和远程登录服务。",
+        timeout: "连接或采样超时。", missing: "Windows 未找到 SSH 客户端。", system: "远端系统无法提供采样。" };
+    function setup(res, message = "") {
+        update(false);
+        // IDs in current have already passed address(); all other markup is static.
+        const forms = Array.from(current, ([id, e]) => `<form method="post" action="/test">
+          <strong>第 ${e.slot} 台 · ${id}</strong><p>${e.busy ? "正在测试或采样" : e.sample.state === "ready" ? "已连接" : errors[e.sample.error] || "等待采样"}</p>
+          <input type="hidden" name="device" value="${id}"><input type="hidden" name="token" value="${token}">
+          <label>SSH 密码（可选） <input type="password" name="password" autocomplete="off" maxlength="512"></label>
+          <button>测试连接</button></form>`).join("");
+        res.writeHead(200, {"Content-Type":"text/html; charset=utf-8", "Cache-Control":"no-store",
+            "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
+        res.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>服务器监视 · 连接测试</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#203839}form{padding:1rem;margin:1rem 0;background:#edf5f3;border-radius:12px}input,button{font:inherit;max-width:100%}button{margin:.5rem;padding:.25rem .8rem}</style>
+          <h1>服务器连接测试</h1><p>在岛仔设置中启用设备并保存地址，例如 <code>alice@192.0.2.10</code>。请换成自己的用户名和设备地址。非默认端口可填 <code>alice@192.0.2.10:2222</code>。</p>
+          <p>首次连接先在 PowerShell 运行 <code>ssh alice@192.0.2.10</code>（自定义端口加 <code>-p 2222</code>），核对设备指纹后退出。</p>
+          <p>留空使用 SSH 密钥，输入密码可测试密码登录。成功后采集器在本次运行期间使用该密码。禁用设备并保存、重新测试时留空，或关闭采集器即可清除。</p>
+          <p role="status"><b>${message}</b></p>${forms || "<p>尚无可测试设备。保存岛仔设置后刷新此页。</p>"}<a href="/">刷新设备列表</a></html>`);
+    }
+    const server = http.createServer(async (req, res) => {
+        if (req.headers.host === "127.0.0.1:17863") {
+            if (req.method === "GET" && req.url === "/") return setup(res);
+            if (req.method === "POST" && req.url === "/test") {
+                if (req.headers.origin !== origin || req.headers["content-type"] !== "application/x-www-form-urlencoded")
+                    return res.writeHead(403).end();
+                let body = "";
+                try { for await (const chunk of req) {
+                    body += chunk;
+                    if (body.length > 8192) return res.writeHead(413).end();
+                } } catch (_) { return res.destroy(); }
+                const form = new URLSearchParams(body);
+                if (form.get("token") !== token) return res.writeHead(403).end();
+                update(false);
+                const entry = current.get(form.get("device"));
+                if (!entry) return setup(res, "该设备已禁用或地址已更改。");
+                if (entry.busy) return setup(res, "设备正在采样，请稍后再测试。");
+                const password = form.get("password") || "";
+                if (password.length > 512 || /[\r\n\0]/.test(password)) return res.writeHead(400).end();
+                entry.secret = password || undefined;
+                entry.last = Date.now();
+                await collect(entry.target, entry);
+                return setup(res, entry.target.id + " · " + (entry.sample.state === "ready" ? "测试成功，已取得性能数据。" : errors[entry.sample.error] || "连接未完成。"));
+            }
+        }
         if (req.method !== "GET" || req.url !== "/status" || req.headers.host !== "127.0.0.1:17863") {
             res.writeHead(404).end();
             return;
@@ -548,12 +691,24 @@ df -Pk "$volume" | awk 'NR==2 {gsub(/%/,"",$5); printf "diskTotal=%.0f\ndiskPct=
         process.exitCode = 1;
     });
     server.listen(17863, "127.0.0.1", () => {
-        console.log("岛仔授权地址 " + ENDPOINT + "\n每 30 秒采样，Ctrl+C 停止。");
+        console.log("岛仔授权地址 " + ENDPOINT + "\n连接测试与密码登录：" + origin + "/\n每 30 秒采样，Ctrl+C 停止。");
         if (fixed.length) update();
-        setInterval(() => { if (fixed.length || Date.now() - lastRequest < 90000) update(); }, 5000);
+        setInterval(() => update(Boolean(fixed.length || Date.now() - lastRequest < 90000)), 5000);
     });
 }
 
+if (typeof process !== "undefined" && typeof require === "function" && process.env.DAOZAI_ASK_PIPE &&
+    process.env.SSH_ASKPASS_REQUIRE === "force" && require.main !== module) {
+    // Only answer password prompts. OpenSSH verifies the host key before asking.
+    if (!/password:\s*$/i.test(process.argv.slice(1).join(" "))) process.exit(1);
+    const fs = require("node:fs");
+    const fd = fs.openSync(process.env.DAOZAI_ASK_PIPE, "r+");
+    fs.writeSync(fd, process.env.DAOZAI_ASK_NONCE);
+    const secret = fs.readFileSync(fd);
+    fs.closeSync(fd);
+    fs.writeSync(1, Buffer.concat([secret, Buffer.from("\n")]));
+    process.exit(0);
+}
 if (typeof module !== "undefined" && typeof require === "function" && require.main === module) {
     try {
         if (process.argv[2] !== "--collect") throw Error("用法：node main.js --collect");

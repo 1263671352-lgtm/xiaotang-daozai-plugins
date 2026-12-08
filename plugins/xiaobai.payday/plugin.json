@@ -1,0 +1,197 @@
+{
+  "id": "xiaobai.payday",
+  "name": "超级工资条",
+  "author": "小白",
+  "version": "1.9.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "titleAccent": "工资条",
+  "navigationIcon": {
+    "path": "M18 7V5.5H6.5Q4.5 5.5 4.5 7.5V17Q4.5 19 6.5 19H18Q19.5 19 19.5 17.5V9.5Q19.5 8 18 8H6.5Q4.5 8 4.5 7 M19.5 11.5H15.5Q13.5 11.5 13.5 13.5Q13.5 15.5 15.5 15.5H19.5 M16.25 13.5H16.6",
+    "background": "#237A60"
+  },
+  "capabilities": [
+    "settings",
+    "status.page",
+    "status.canvas",
+    "storage",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "name",
+      "label": "页面标题",
+      "type": "text",
+      "default": "超级工资条"
+    },
+    {
+      "key": "target",
+      "label": "发薪日期（每月同日）",
+      "type": "date",
+      "default": "2026-12-25"
+    },
+    {
+      "key": "period_start",
+      "label": "计薪周期起始日",
+      "type": "date",
+      "default": "2026-12-01"
+    },
+    {
+      "key": "schedule",
+      "label": "月排班表：日期｜排班｜上班｜下班｜加班时长｜请假时长（未列日期按休息）",
+      "type": "list",
+      "default": "[{\"date\":\"12-01~12-05\",\"kind\":\"normal\",\"start\":\"09:00\",\"end\":\"18:00\",\"overtime_hours\":\"0\",\"leave_hours\":\"0\"},{\"date\":\"12-06\",\"kind\":\"overtime\",\"start\":\"10:00\",\"end\":\"19:00\",\"overtime_hours\":\"2\",\"leave_hours\":\"0\"}]",
+      "maxItems": 20,
+      "item": [
+        { "key": "date", "label": "日期，如 12-01 或 12-01~12-05", "type": "text", "default": "12-01" },
+        { "key": "kind", "label": "排班", "type": "choice", "default": "normal", "choices": [
+          { "value": "normal", "label": "正常上班" },
+          { "value": "overtime", "label": "加班" },
+          { "value": "off", "label": "休息" }
+        ] },
+        { "key": "start", "label": "上班时间", "type": "text", "default": "09:00" },
+        { "key": "end", "label": "下班时间", "type": "text", "default": "18:00" },
+        { "key": "overtime_hours", "label": "加班时长(小时，如 2)", "type": "text", "default": "0" },
+        { "key": "leave_hours", "label": "请假时长(小时，如 2)", "type": "text", "default": "0" }
+      ]
+    },
+    {
+      "key": "work_start",
+      "label": "默认上班时间（排班表留空时用）",
+      "type": "time",
+      "default": "09:00"
+    },
+    {
+      "key": "work_end",
+      "label": "默认下班时间（排班表留空时用）",
+      "type": "time",
+      "default": "18:00"
+    },
+    {
+      "key": "salary_days",
+      "label": "计薪天数",
+      "type": "choice",
+      "default": "actual",
+      "choices": [
+        { "value": "actual", "label": "按实际出勤" },
+        { "value": "21.75", "label": "法定 21.75" },
+        { "value": "22", "label": "22 个工作日" },
+        { "value": "custom", "label": "自定义" }
+      ]
+    },
+    {
+      "key": "salary_days_custom",
+      "label": "自定义计薪天数",
+      "type": "number",
+      "default": "22",
+      "min": 1.0,
+      "max": 31.0,
+      "step": 0.25,
+      "precision": 2
+    },
+    {
+      "key": "lunch_enabled",
+      "label": "午休不计薪",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "lunch_start",
+      "label": "午休开始",
+      "type": "time",
+      "default": "12:00"
+    },
+    {
+      "key": "lunch_end",
+      "label": "午休结束",
+      "type": "time",
+      "default": "13:00"
+    },
+    {
+      "key": "base_salary",
+      "label": "底薪（元，加班时薪按此计算）",
+      "type": "number",
+      "default": "6000",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "performance",
+      "label": "绩效（元）",
+      "type": "number",
+      "default": "1500",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "special_performance",
+      "label": "特殊绩效（元）",
+      "type": "number",
+      "default": "500",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "seniority_pay",
+      "label": "工龄工资（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "special_pay",
+      "label": "特殊工资（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "meal_allowance",
+      "label": "每日餐补（元）",
+      "type": "number",
+      "default": "30",
+      "min": 0.0,
+      "max": 10000.0,
+      "step": 1.0,
+      "precision": 2
+    },
+    {
+      "key": "transport_allowance",
+      "label": "每日交通补助（元）",
+      "type": "number",
+      "default": "20",
+      "min": 0.0,
+      "max": 10000.0,
+      "step": 1.0,
+      "precision": 2
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      { "type": "canvas" }
+    ],
+    "style": {
+      "accent": "#3DDC84",
+      "emphasis": "strong",
+      "surface": "plain"
+    }
+  },
+  "refreshSeconds": 60
+}

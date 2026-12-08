@@ -1,8 +1,16 @@
 {
   "id": "daozai.wireless-receivers",
   "api_version": 2,
-  "version": "1.5.7",
+  "version": "1.5.9",
   "receivers": [
+    {"vid": "3837", "pid": "101D", "name": "迈从 2.4G 鼠标接收器"},
+    { "vid": "373B", "pid": "1155", "name": "ATK GEM 8K 2.4G 鼠标接收器" },
+    {"vid": "046A", "pid": "01DB", "name": "CHERRY XTRFY MX 8.3 TKL 2.4G 键盘接收器"},
+    {"vid": "260D", "pid": "1092", "name": "达尔优小方糖 Z82 2.4G 键盘接收器"},
+    {"vid": "0E8D", "pid": "0703", "name": "怒喵 AM Infinity .97 2.4G 鼠标接收器"},
+    {"vid": "373B", "pid": "1204", "name": "ATK N9 Ultra 初代 2.4G 耳机接收器"},
+    { "vid": "03F0", "pid": "05B7", "name": "HyperX Cloud III Wireless 飓风三 2.4G 耳机接收器" },
+    { "vid": "0B05", "pid": "1B84", "name": "ROG Pelta 破风 2.4G 耳机接收器" },
     { "vid": "248D", "pid": "5B5F", "name": "XC TECH 2.4G 无线接收器" },
     { "vid": "0C45", "pid": "FEFE", "name": "Sonix 2.4G 键盘接收器" },
     { "vid": "0B05", "pid": "1AD3", "name": "ROG Cetra True Wireless SpeedNova 2.4G 接收器" },

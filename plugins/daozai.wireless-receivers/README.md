@@ -326,6 +326,24 @@
 
 小米两款舒适版鼠标、ThinkPad 蓝光鼠标、竹林鸟 ZG2 2.0、漫步者 G3M Pro 升级版和共用的 `25A7:FA70` 键盘接收器可先识别。电量取决于设备和电量增强组件，蓝牙仍由 Windows 提供读数。[设备反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267) · [雷柏与 HyperX 的接口记录](https://github.com/Renly1994/xiaotang-daozai/issues/479)
 
+## 1.5.8 新增接收器识别
+
+共 242 个接收器 ID，本次只增加 2.4G 接收器识别，不新增电量或充电协议。
+
+| USB VID:PID | 设备与证据 |
+| --- | --- |
+| `046A:01DB` | CHERRY XTRFY MX 8.3 TKL，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7476879945) |
+| `260D:1092` | 达尔优小方糖 Z82，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7474022427) |
+| `0E8D:0703` | 怒喵 AM Infinity .97，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7475101569) |
+| `373B:1204` | 初代 ATK N9 Ultra，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7475189913) |
+| `373B:1155` | ATK GEM 8K 共用接收器，含烈空 ZERO 报告；不按 ID 强认鼠标型号，[反馈](https://github.com/Renly1994/xiaotang-daozai-plugins/issues/318) |
+| `03F0:05B7` | HyperX Cloud III Wireless 飓风三，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/518) |
+| `0B05:1B84` | ROG Pelta 破风，[兼容反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267) |
+
+## 1.5.9 新增接收器识别
+
+- `3837:101D`：迈从 2.4G 鼠标接收器，[迈从 V7 Pro 反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7503088110)。按共用接收器命名，不判定鼠标型号；本次不增加电量或充电支持。
+
 ## 真机复测与反馈
 
 兼容包上线后，在岛仔中更新并启用，拔插一次接收器，再看「无线设备」页。重点复测狼途 M8 Max 的 `A8A5:2255`，以及 ATK A9 Ultra Max 2.0 所配接收器是否为 `373B:11FE`。
