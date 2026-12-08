@@ -350,7 +350,326 @@ function coursesOn(courses, weekday, week, totalWeeks) {
         .sort((left, right) => left.start - right.start);
 }
 
-function findNextStudyDay(courses, fromIso, fromWeekday, week, totalWeeks, termEndIso, includeToday) {
+const ADJ_CANCEL = ["停课", "取消", "不上", "停上", "休课", "停一次", "不排课"];
+const ADJ_PLACE = ["换教室", "换地点", "换课室", "改教室", "改地点", "换到教室"];
+const ADJ_TIME = ["改时间", "调时间", "换时间", "改时段", "时间改"];
+const ADJ_MOVE = ["移到", "挪到", "调到", "换到", "改到", "改为", "改成",
+    "改日期", "调日期", "换日期", "提前到", "推迟到", "延后到", "延期到",
+    "顺延", "提前", "推迟", "延后", "延期"];
+const ADJ_ADD = ["补课", "加课", "补一次", "加一节", "补一节"];
+const ADJ_WORDS = ADJ_CANCEL.concat(ADJ_PLACE, ADJ_TIME, ADJ_MOVE, ADJ_ADD);
+
+function padTwo(value) {
+    const text = String(Number(value));
+    return text.length < 2 ? "0" + text : text;
+}
+
+function parseAdjDate(token, todayIso) {
+    const text = String(token || "").trim();
+    if (text === "今天" || text === "今日") return todayIso;
+    if (text === "明天" || text === "明日") return isoAddDays(todayIso, 1);
+    const full = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+    if (full) return full[1] + "-" + padTwo(full[2]) + "-" + padTwo(full[3]);
+    const short = /^(\d{1,2})-(\d{1,2})$/.exec(text);
+    if (short) return todayIso.slice(0, 4) + "-" + padTwo(short[1]) + "-" + padTwo(short[2]);
+    return "";
+}
+
+function parseAdjTime(token) {
+    const text = String(token || "").trim();
+    const range = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/.exec(text);
+    if (range) {
+        return { start: Number(range[1]) * 60 + Number(range[2]), end: Number(range[3]) * 60 + Number(range[4]) };
+    }
+    const single = /^(\d{1,2}):(\d{2})$/.exec(text);
+    if (single) {
+        const start = Number(single[1]) * 60 + Number(single[2]);
+        return { start: start, end: start + 90 };
+    }
+    return null;
+}
+
+function parseAdjustmentLine(rawLine, todayIso) {
+    const line = String(rawLine || "").trim();
+    if (!line) return null;
+    const tokens = line.split(/\s+/).filter(Boolean);
+    if (tokens.length < 2) return null;
+
+    const date = parseAdjDate(tokens[0], todayIso);
+    if (!date) return null;
+
+    let actionIdx = -1;
+    let action = "";
+    let inlineValue = "";
+    for (let i = 1; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (ADJ_WORDS.indexOf(token) >= 0) {
+            actionIdx = i;
+            action = token;
+            break;
+        }
+        let prefix = "";
+        for (let w = 0; w < ADJ_WORDS.length; w++) {
+            if (token.indexOf(ADJ_WORDS[w]) === 0 && token.length > ADJ_WORDS[w].length) {
+                prefix = ADJ_WORDS[w];
+                break;
+            }
+        }
+        if (prefix) {
+            actionIdx = i;
+            action = prefix;
+            inlineValue = token.slice(prefix.length);
+            break;
+        }
+    }
+
+    if (actionIdx < 0) {
+        const last = tokens[tokens.length - 1];
+        if (tokens.length >= 3 && /^\d{1,2}:\d{2}(-\d{1,2}:\d{2})?$/.test(last)) {
+            const span = parseAdjTime(last);
+            if (!span) return { bad: line };
+            return {
+                date: date, course: tokens.slice(1, tokens.length - 1).join(" "),
+                action: "time", start: span.start, end: span.end, raw: line
+            };
+        }
+        return null;
+    }
+
+    let timeHint;
+    let courseEnd = actionIdx;
+    if (actionIdx > 1 && /^\d{1,2}:\d{2}(-\d{1,2}:\d{2})?$/.test(tokens[actionIdx - 1])) {
+        const span = parseAdjTime(tokens[actionIdx - 1]);
+        if (span) {
+            timeHint = span.start;
+            courseEnd = actionIdx - 1;
+        }
+    }
+
+    const course = tokens.slice(1, courseEnd).join(" ").trim();
+    if (!course) return null;
+    const value = (inlineValue + " " + tokens.slice(actionIdx + 1).join(" ")).trim();
+
+    const item = { date: date, course: course, raw: line };
+    if (timeHint !== undefined) item.hintStart = timeHint;
+
+    if (action === "time" || ADJ_TIME.indexOf(action) >= 0) {
+        const span = parseAdjTime(value);
+        if (!span) return { bad: line };
+        item.action = "time";
+        item.start = span.start;
+        item.end = span.end;
+        return item;
+    }
+    if (ADJ_PLACE.indexOf(action) >= 0) {
+        if (!value) return { bad: line };
+        item.action = "place";
+        item.value = value;
+        return item;
+    }
+    if (ADJ_MOVE.indexOf(action) >= 0) {
+        const span = parseAdjTime(value);
+        if (span) {
+            item.action = "time";
+            item.start = span.start;
+            item.end = span.end;
+            return item;
+        }
+        const target = parseAdjDate(value, todayIso);
+        if (!target) return { bad: line };
+        item.action = "move";
+        item.target = target;
+        return item;
+    }
+    if (ADJ_ADD.indexOf(action) >= 0) {
+        item.action = "add";
+        if (value) {
+            const span = parseAdjTime(value);
+            if (!span) return { bad: line };
+            item.start = span.start;
+            item.end = span.end;
+        }
+        return item;
+    }
+    item.action = "cancel";
+    return item;
+}
+
+function parseAdjustments(rawValue, todayIso) {
+    let rows = rawValue;
+    if (typeof rows === "string") {
+        try {
+            rows = JSON.parse(rows || "[]");
+        } catch (error) {
+            rows = [];
+        }
+    }
+    if (!Array.isArray(rows)) rows = [];
+    const list = [];
+    const bad = [];
+    for (let i = 0; i < rows.length && i < 20; i++) {
+        const rule = rows[i] && typeof rows[i] === "object" ? rows[i].rule : rows[i];
+        const parsed = parseAdjustmentLine(rule, todayIso);
+        if (!parsed) continue;
+        if (parsed.bad) {
+            bad.push(parsed.bad);
+            continue;
+        }
+        list.push(parsed);
+    }
+    return { list: list, bad: bad };
+}
+
+function matchCourseName(name, keyword) {
+    const left = String(name || "").replace(/\s+/g, "");
+    const right = String(keyword || "").replace(/\s+/g, "");
+    if (!left || !right) return false;
+    return left.indexOf(right) >= 0 || right.indexOf(left) >= 0;
+}
+
+function matchCoursesOnDate(courses, keyword, dateIso, totalWeeks, termStartIso, timeHint) {
+    const found = [];
+    if (!dateIso || !termStartIso) return found;
+    const weekday = isoWeekday(dateIso);
+    const week = weekIndexOfIso(dateIso, termStartIso);
+    for (let i = 0; i < courses.length; i++) {
+        const course = courses[i];
+        if (!matchCourseName(course.name, keyword)) continue;
+        if (course.weekday !== weekday) continue;
+        if (!inWeeks(course.weeks, week, totalWeeks)) continue;
+        if (timeHint !== undefined && course.start !== timeHint) continue;
+        found.push(course);
+    }
+    return found;
+}
+
+function findCourseDef(courses, keyword, dateIso, totalWeeks, termStartIso, strict, timeHint) {
+    const found = matchCoursesOnDate(courses, keyword, dateIso, totalWeeks, termStartIso, timeHint);
+    if (strict) {
+        return found.length === 1 ? found[0] : null;
+    }
+    if (found.length) return found[0];
+    for (let i = 0; i < courses.length; i++) {
+        if (matchCourseName(courses[i].name, keyword)) return courses[i];
+    }
+    return null;
+}
+
+function resolveAdjustments(courses, adjustments, totalWeeks, termStartIso) {
+    const seen = {};
+    const kept = [];
+    let conflicts = 0;
+    for (let i = 0; i < adjustments.length; i++) {
+        const adj = adjustments[i];
+        const hint = adj.action === "move" ? adj.hintStart : undefined;
+        const found = matchCoursesOnDate(courses, adj.course, adj.date, totalWeeks, termStartIso, hint);
+        let key = "";
+        if (found.length === 1) {
+            key = adj.date + "|" + found[0].name + "|" + found[0].start;
+        } else if (found.length === 0 && adj.action === "add") {
+            key = adj.date + "|" + adj.course + "|" + (adj.start === undefined ? "" : adj.start);
+        }
+        if (key) {
+            if (seen[key]) {
+                conflicts++;
+                continue;
+            }
+            seen[key] = true;
+        }
+        kept.push(adj);
+    }
+    return { list: kept, conflicts: conflicts };
+}
+
+function countUnmatchedMoves(courses, adjustments, totalWeeks, termStartIso) {
+    let count = 0;
+    for (let i = 0; i < adjustments.length; i++) {
+        const adj = adjustments[i];
+        if (adj.action !== "move") continue;
+        const found = matchCoursesOnDate(courses, adj.course, adj.date, totalWeeks, termStartIso, adj.hintStart);
+        if (found.length !== 1) count++;
+    }
+    return count;
+}
+
+function coursesForDate(iso, courses, adjustments, totalWeeks, week, termStartIso) {
+    let list = coursesOn(courses, isoWeekday(iso), week, totalWeeks).map(function (course) {
+        const clone = Object.assign({}, course);
+        clone.originStart = course.start;
+        clone.originEnd = course.end;
+        return clone;
+    });
+    adjustments = adjustments || [];
+    for (let i = 0; i < adjustments.length; i++) {
+        const adj = adjustments[i];
+        if (adj.date === iso) {
+            if (adj.action === "cancel") {
+                list.forEach(function (course) {
+                    if (!matchCourseName(course.name, adj.course)) return;
+                    if (adj.hintStart !== undefined && course.originStart !== adj.hintStart) return;
+                    course.adjustTag = "停课";
+                    course.cancelled = true;
+                });
+            } else if (adj.action === "move") {
+                const leaving = findCourseDef(courses, adj.course, adj.date, totalWeeks,
+                    termStartIso, true, adj.hintStart);
+                if (leaving) {
+                    list = list.filter(function (course) {
+                        const startKey = course.originStart !== undefined ? course.originStart : course.start;
+                        const endKey = course.originEnd !== undefined ? course.originEnd : course.end;
+                        return !(course.name === leaving.name && startKey === leaving.start
+                            && endKey === leaving.end);
+                    });
+                }
+            } else if (adj.action === "time") {
+                list.forEach(function (course) {
+                    if (!matchCourseName(course.name, adj.course)) return;
+                    if (adj.hintStart !== undefined && course.originStart !== adj.hintStart) return;
+                    course.start = adj.start;
+                    course.end = adj.end;
+                    course.adjustTag = "改时间";
+                });
+            } else if (adj.action === "place") {
+                list.forEach(function (course) {
+                    if (!matchCourseName(course.name, adj.course)) return;
+                    if (adj.hintStart !== undefined && course.originStart !== adj.hintStart) return;
+                    course.place = adj.value;
+                    course.adjustTag = "改教室";
+                });
+            }
+        }
+        const movingIn = adj.action === "move" && adj.target === iso;
+        const addingIn = adj.action === "add" && adj.date === iso;
+        if (movingIn || addingIn) {
+            const source = adj.action === "move"
+                ? findCourseDef(courses, adj.course, adj.date, totalWeeks, termStartIso, true, adj.hintStart)
+                : findCourseDef(courses, adj.course, adj.date, totalWeeks, termStartIso, false, adj.hintStart);
+            if (!source) continue;
+            const item = Object.assign({}, source);
+            if (adj.action === "add" && adj.start !== undefined) {
+                item.start = adj.start;
+                item.end = adj.end;
+            }
+            item.adjustTag = adj.action === "move" ? "调课" : "补课";
+            const duplicated = list.some(function (course) {
+                return course.name === item.name && course.start === item.start;
+            });
+            if (!duplicated) list.push(item);
+        }
+    }
+    const byKey = {};
+    list.forEach(function (course) {
+        const key = [course.name, course.start, course.end].join("|");
+        const prev = byKey[key];
+        if (!prev || (course.src === "ics" && prev.src !== "ics")) byKey[key] = course;
+    });
+    const deduped = [];
+    Object.keys(byKey).forEach(function (key) { deduped.push(byKey[key]); });
+    return deduped.sort(function (left, right) { return left.start - right.start; });
+}
+
+function findNextStudyDay(courses, fromIso, fromWeekday, week, totalWeeks, termEndIso, includeToday,
+    adjustments, termStartIso) {
     const base = Date.parse(fromIso);
     if (!Number.isFinite(base)) return null;
     const limit = totalWeeks > 0 ? totalWeeks : 18;
@@ -364,9 +683,10 @@ function findNextStudyDay(courses, fromIso, fromWeekday, week, totalWeeks, termE
         const targetWeekday = (index % 7) + 1;
         const targetWeek = week + Math.floor(index / 7);
         if (targetWeek > limit) return null;
-        const list = coursesOn(courses, targetWeekday, targetWeek, limit);
-        if (list.length) {
-            return { offset, weekday: targetWeekday, week: targetWeek, list, date: iso };
+        const list = coursesForDate(iso, courses, adjustments || [], limit, targetWeek, termStartIso || "");
+        const active = list.filter(function (course) { return !course.cancelled; });
+        if (active.length) {
+            return { offset, weekday: targetWeekday, week: targetWeek, list: list, date: iso };
         }
     }
     return null;
@@ -427,26 +747,41 @@ function label(value, x, y, size, options) {
     return node;
 }
 
-function courseRow(course, top, minutes, hitAction, dayTag) {
+function courseRow(course, top, minutes, hitAction, dayTag, animId) {
     const nodes = [];
     const active = course.start <= minutes && minutes < course.end;
     const finished = minutes >= course.end;
-    const card = { rect: [0, top, 387, 54], r: 12, fill: active ? "$track" : "$card" };
+    const shift = 0;
+    const fillColor = active ? "$track" : "$card";
+    const card = { rect: [0, top + shift, 387, 54], r: 12, fill: fillColor };
     if (hitAction) card.hit = { action: hitAction };
+    if (animId) {
+        card.id = animId + "-bg";
+        card.animate = { ms: 180, ease: "linear" };
+        if (!course.cancelled) card.hover = { lift: 2, fill: "$track" };
+    }
     nodes.push(card);
-    if (active) nodes.push({ rect: [0, top + 10, 3, 34], r: 2, fill: "$accent" });
-    nodes.push(label(clockText(course.start), 16, top + 24, 14,
-        { weight: 700, fill: finished ? "$muted" : "$accent" }));
-    nodes.push(label(clockText(course.end), 16, top + 42, 10, { fill: "$muted" }));
-    nodes.push(label(course.name, 84, top + 24, 12,
-        { weight: 700, fill: "$text", max_width: 188 }));
+    const base = top + shift;
+    if (active) nodes.push({ rect: [0, base + 10, 3, 34], r: 2, fill: "$accent" });
+    const dimmed = finished || course.cancelled;
+    nodes.push(label(clockText(course.start), 16, base + 24, 14,
+        { weight: 700, fill: dimmed ? "$muted" : "$accent" }));
+    nodes.push(label(clockText(course.end), 16, base + 42, 10, { fill: "$muted" }));
+    nodes.push(label(course.name, 84, base + 24, 12,
+        { weight: 700, fill: course.cancelled ? "$muted" : "$text", max_width: 188 }));
+    if (course.cancelled) {
+        const nameWidth = Math.min(pinTextWidth(course.name, 12), 188);
+        nodes.push({ rect: [79, base + 19, nameWidth + 10, 1.5], r: 1, fill: "$text" });
+    }
     if (course.place) {
-        nodes.push(label(course.place, 84, top + 42, 10,
+        nodes.push(label(course.place, 84, base + 42, 10,
             { weight: 700, fill: PLACE_COLOR, max_width: 168 }));
     }
-    const state = dayTag || (active ? "正在上" : finished ? "已结束" : "待上");
-    nodes.push(label(state, 371, top + 32, 10,
-        { align: "right", fill: active ? "$accent" : "$muted" }));
+    const state = dayTag
+        || (course.cancelled ? "停课"
+            : active ? "正在上" : finished ? "已结束" : (course.adjustTag || "待上"));
+    nodes.push(label(state, 371, base + 32, 10,
+        { align: "right", fill: course.cancelled ? "$text" : (active ? "$accent" : "$muted") }));
     return nodes;
 }
 
@@ -478,7 +813,13 @@ function buildCanvas(state) {
         const inner = [];
         allCourses.forEach((course, index) => {
             const ry = viewTop + 4 + index * rowH;
-            inner.push({ rect: [2, ry, 383, 46], r: 10, fill: "$card" });
+            inner.push({
+                rect: [2, ry, 383, 46], r: 10, fill: "$card",
+                id: "i" + index + "-bg",
+                animate: { ms: 180, ease: "linear" },
+                hover: { lift: 2, fill: "$track" },
+                hit: { action: "back-today" }
+            });
             inner.push(label("周" + DAY_CHARS[course.weekday - 1], 14, ry + 18, 10,
                 { weight: 700, fill: "$accent" }));
             inner.push(label(course.name, 44, ry + 18, 11,
@@ -517,7 +858,7 @@ function buildCanvas(state) {
 
         let y = 30;
         rows.forEach(course => {
-            nodes.push.apply(nodes, courseRow(course, y, -1, "back-today", ""));
+            nodes.push.apply(nodes, courseRow(course, y, -1, "back-today", "", "t" + course.baseIndex));
             y += 60;
         });
 
@@ -559,7 +900,7 @@ function buildCanvas(state) {
 
     let y = 30;
     if (sourceNotice) {
-        const text = hasCourses ? sourceNotice + " · 使用设置中的课程" : sourceNotice + " · 请在设置中处理";
+        const text = hasCourses ? sourceNotice : sourceNotice + " · 请在设置中处理";
         nodes.push({ rect: [0, y, 387, 22], r: 7, fill: "$track" });
         nodes.push(label(text, 194, y + 15, 9, { align: "center", fill: "#F0A65A" }));
         y += 28;
@@ -569,7 +910,8 @@ function buildCanvas(state) {
         const pages = Math.max(1, Math.ceil(todays.length / pageSize));
         const page = Math.min(Math.max(0, Number(todayPage) || 0), pages - 1);
         todays.slice(page * pageSize, page * pageSize + pageSize).forEach(course => {
-            nodes.push.apply(nodes, courseRow(course, y, minutes, null));
+            nodes.push.apply(nodes, courseRow(course, y, minutes, null, null,
+                "t" + course.baseIndex));
             y += 60;
         });
         if (pages > 1) {
@@ -600,6 +942,9 @@ function buildCanvas(state) {
     if (nextInfo) {
         const block = { rect: [0, y, 387, 48], r: 12, fill: "$track" };
         block.hit = { action: "toggle-tomorrow" };
+        block.id = "next-block";
+        block.animate = { ms: 200, ease: "spring" };
+        block.hover = { lift: 2, fill: "$card" };
         nodes.push(block);
         nodes.push({ icon: "moon", rect: [15, y + 17, 14, 14],
             stroke: "$accent", width: 1.2, cap: "round" });
@@ -638,14 +983,45 @@ function refresh(input) {
         : (input.sources && input.sources.file ? input.sources.file : null);
     const icsText = src && src.status === "ready" && typeof src.text === "string" ? src.text : "";
     let sourceNotice = "";
-    if (src && src.status === "offline") sourceNotice = "课表文件（.ics）读取失败";
+    if (src && src.status === "offline") sourceNotice = "课表文件（.ics）读取失败 · 使用设置中的课程";
     const icsParsed = icsText ? parseIcs(icsText, termStartIso, totalWeeks) : { courses: [], warnings: [] };
     const icsWarnings = icsParsed.warnings || [];
     const icsReady = icsText !== "";
-    let courses = icsParsed.courses;
+    const adjParsed = parseAdjustments(settings.adjustments, todayIso);
+    const adjustments = adjParsed.list;
+
+    let courses = icsParsed.courses.slice();
     const fromIcs = icsReady;
-    if (!icsReady) courses = readCourses(settings, overrides);
+    const listCourses = readCourses(settings, overrides);
+    courses.forEach(function (course) { course.src = "ics"; });
+    listCourses.forEach(function (course) { course.src = "list"; });
+    if (!icsReady) {
+        courses = listCourses;
+    } else if (courses.length && listCourses.length) {
+        listCourses.forEach(function (course) {
+            course.baseIndex = 1000 + course.baseIndex;
+        });
+        const seen = {};
+        courses.forEach(function (course) {
+            seen[[course.name, course.weekday, course.start, course.end, course.weeks].join("|")] = true;
+        });
+        listCourses.forEach(function (course) {
+            const key = [course.name, course.weekday, course.start, course.end, course.weeks].join("|");
+            if (!seen[key]) {
+                seen[key] = true;
+                courses.push(course);
+            }
+        });
+    }
     if (icsReady && !courses.length) icsWarnings.push("课表文件中没有本学期课程");
+    const resolved = resolveAdjustments(courses, adjustments, totalWeeks, termStartIso);
+    const activeAdjustments = resolved.list;
+    const unmatched = countUnmatchedMoves(courses, activeAdjustments, totalWeeks, termStartIso);
+    const problemCount = adjParsed.bad.length + unmatched + resolved.conflicts;
+    if (problemCount) {
+        const note = problemCount + " 条调整未生效";
+        sourceNotice = sourceNotice ? sourceNotice + " · " + note : note;
+    }
     const sourceUnconfigured = !!(src && src.status === "unconfigured");
 
     if (!courses.length) {
@@ -692,17 +1068,22 @@ function refresh(input) {
         };
     }
 
-    const todays = (semesterOver || beforeTerm) ? [] : coursesOn(courses, now.weekday, week, totalWeeks);
-    const ongoing = todays.find(course => course.start <= minutes && minutes < course.end);
-    const upcoming = todays.find(course => course.start > minutes);
+    const todays = (semesterOver || beforeTerm)
+        ? []
+        : coursesForDate(todayIso, courses, activeAdjustments, totalWeeks, week, termStartIso);
+    const activeTodays = todays.filter(course => !course.cancelled);
+    const ongoing = activeTodays.find(course => course.start <= minutes && minutes < course.end);
+    const upcoming = activeTodays.find(course => course.start > minutes);
     const lead = Math.max(0, Number(settings.lead_min || 0));
     let nextInfo = null;
     if (!ongoing && !upcoming && !semesterOver) {
         if (beforeTerm) {
             const startWeekday = isoWeekday(termStartIso) || 1;
-            nextInfo = findNextStudyDay(courses, termStartIso, startWeekday, 1, totalWeeks, termEndIso, true);
+            nextInfo = findNextStudyDay(courses, termStartIso, startWeekday, 1, totalWeeks, termEndIso,
+                true, activeAdjustments, termStartIso);
         } else {
-            nextInfo = findNextStudyDay(courses, todayIso, now.weekday, week, totalWeeks, termEndIso, false);
+            nextInfo = findNextStudyDay(courses, todayIso, now.weekday, week, totalWeeks, termEndIso,
+                false, activeAdjustments, termStartIso);
         }
     }
 
@@ -719,21 +1100,29 @@ function refresh(input) {
             ? upcoming.name + " " + remain + " 分钟后上课"
             : "下一节 " + upcoming.name + " " + clockText(upcoming.start);
     } else if (nextInfo) {
-        const head = beforeTerm ? "学期未开始" : (todays.length ? "今天已结束" : "今天没课");
+        const head = beforeTerm ? "学期未开始"
+            : (activeTodays.length ? "今天已结束"
+                : (todays.length ? "今天课程已取消" : "今天没课"));
+        const target = nextInfo.list.find(function (course) { return !course.cancelled; });
         summary = head + " · " + dayShort(nextInfo, todayIso) + " "
-            + clockText(nextInfo.list[0].start) + " " + nextInfo.list[0].name;
+            + clockText(target.start) + " " + target.name;
     } else if (beforeTerm) {
         summary = "学期未开始";
     } else if (semesterOver) {
         summary = "学期已结束";
-    } else if (todays.length) {
+    } else if (activeTodays.length) {
         summary = "今天的课已结束";
+    } else if (todays.length) {
+        summary = "今天课程已取消";
     } else {
         summary = "今天没课";
     }
 
     const pinMode = String(settings.pin_mode || "next");
-    const pinTarget = ongoing || upcoming || (nextInfo ? nextInfo.list[0] : null);
+    const nextActive = nextInfo
+        ? (nextInfo.list.find(function (course) { return !course.cancelled; }) || nextInfo.list[0])
+        : null;
+    const pinTarget = ongoing || upcoming || nextActive;
     let pinned;
     const remainMin = upcoming ? upcoming.start - minutes : -1;
     const countdown = upcoming && lead > 0 && remainMin <= lead;
