@@ -340,6 +340,10 @@
 | `03F0:05B7` | HyperX Cloud III Wireless 飓风三，[反馈](https://github.com/Renly1994/xiaotang-daozai/issues/518) |
 | `0B05:1B84` | ROG Pelta 破风，[兼容反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267) |
 
+## 1.5.9 新增接收器识别
+
+- `3837:101D`：迈从 2.4G 鼠标接收器，[迈从 V7 Pro 反馈](https://github.com/Renly1994/xiaotang-daozai/issues/267#issuecomment-7503088110)。按共用接收器命名，不判定鼠标型号；本次不增加电量或充电支持。
+
 ## 真机复测与反馈
 
 兼容包上线后，在岛仔中更新并启用，拔插一次接收器，再看「无线设备」页。重点复测狼途 M8 Max 的 `A8A5:2255`，以及 ATK A9 Ultra Max 2.0 所配接收器是否为 `373B:11FE`。

@@ -1,8 +1,9 @@
 {
   "id": "daozai.wireless-receivers",
   "api_version": 2,
-  "version": "1.5.8",
+  "version": "1.5.9",
   "receivers": [
+    {"vid": "3837", "pid": "101D", "name": "迈从 2.4G 鼠标接收器"},
     { "vid": "373B", "pid": "1155", "name": "ATK GEM 8K 2.4G 鼠标接收器" },
     {"vid": "046A", "pid": "01DB", "name": "CHERRY XTRFY MX 8.3 TKL 2.4G 键盘接收器"},
     {"vid": "260D", "pid": "1092", "name": "达尔优小方糖 Z82 2.4G 键盘接收器"},
