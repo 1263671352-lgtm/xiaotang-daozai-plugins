@@ -1,0 +1,96 @@
+{
+  "id": "exchange.rate.conversion",
+  "name": "汇率换算",
+  "titleAccent": "换算",
+  "author": "merlots",
+  "version": "1.1.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "settings",
+    "status.page",
+    "status.canvas",
+    "action",
+    "storage",
+    "timer",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "https"
+  },
+  "network": {
+    "hosts": [
+      "open.er-api.com",
+      "api.frankfurter.dev",
+      "www.exchangerate-api.com"
+    ],
+    "sources": [
+      {
+        "key": "latest",
+        "url": "https://open.er-api.com/v6/latest/{settings.base}"
+      },
+      {
+        "key": "alt_latest",
+        "url": "https://api.frankfurter.dev/v1/latest?base={settings.base}"
+      }
+    ],
+    "minRefreshSeconds": 1800
+  },
+  "settings": [
+    {
+      "key": "amount",
+      "label": "换算金额",
+      "type": "number",
+      "default": "100",
+      "min": 0,
+      "max": 100000000.0,
+      "step": 1.0,
+      "precision": 2
+    },
+    {
+      "key": "base",
+      "label": "基准货币（代码，如 CNY）",
+      "type": "text",
+      "default": "CNY"
+    },
+    {
+      "key": "to",
+      "label": "目标货币（代码，如 JPY）",
+      "type": "text",
+      "default": "JPY"
+    }
+  ],
+  "refreshSeconds": 3600,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#2F9E7E",
+      "density": "compact",
+      "surface": "plain"
+    },
+    "canvasFields": [
+      {
+        "key": "amount",
+        "rect": [
+          40,
+          32,
+          96,
+          40
+        ],
+        "action": "set-amount"
+      }
+    ]
+  },
+  "navigationIcon": {
+    "path": "M4 7H14 M11 4L14 7L11 10 M20 17H10 M13 14L10 17L13 20 M4 12H20",
+    "background": "#2F9E7E"
+  }
+}
