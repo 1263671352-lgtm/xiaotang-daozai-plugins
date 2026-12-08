@@ -1,0 +1,97 @@
+{
+  "id": "github.hot",
+  "name": "GitHub 热榜",
+  "author": "sujian159",
+  "version": "1.0.1",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "storage",
+    "island.pinned",
+    "settings",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "https"
+  },
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "github.com"
+    ],
+    "sources": [
+      {
+        "key": "top",
+        "url": "https://api.github.com/search/repositories?q=stars:%3E30000&sort=stars&order=desc&per_page=12"
+      },
+      {
+        "key": "fresh",
+        "url": "https://api.github.com/search/repositories?q=stars:%3E200+created:%3E2026-06-01&sort=stars&order=desc&per_page=12"
+      }
+    ],
+    "minRefreshSeconds": 300
+  },
+  "attribution": {
+    "label": "GitHub Search API",
+    "url": "https://github.com"
+  },
+  "settings": [
+    {
+      "key": "rank",
+      "label": "默认榜单",
+      "type": "choice",
+      "default": "top",
+      "choices": [
+        {
+          "value": "top",
+          "label": "总榜（全站 star 最高）"
+        },
+        {
+          "value": "fresh",
+          "label": "新星榜（2026 年新建）"
+        }
+      ]
+    },
+    {
+      "key": "count",
+      "label": "列表显示条数",
+      "type": "number",
+      "default": "7",
+      "min": 3,
+      "max": 7,
+      "step": 1,
+      "precision": 0
+    },
+    {
+      "key": "pin_first",
+      "label": "在岛上常驻显示第一名",
+      "type": "switch",
+      "default": "true"
+    }
+  ],
+  "refreshSeconds": 1800,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#2DA44E",
+      "density": "comfortable",
+      "surface": "card",
+      "emphasis": "normal"
+    }
+  },
+  "navigationIcon": {
+    "path": "M12 4 L14.3 9.1 L20 9.7 L15.8 13.6 L16.9 19.2 L12 16.6 L7.1 19.2 L8.2 13.6 L4 9.7 L9.7 9.1 Z",
+    "background": "#2DA44E"
+  }
+}

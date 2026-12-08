@@ -1,0 +1,97 @@
+{
+  "id": "liu030308.creality-print",
+  "name": "創想三維列印進度",
+  "author": "liu030308",
+  "titleAccent": "列印進度",
+  "version": "0.4.9",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "notice",
+    "storage",
+    "settings",
+    "timer"
+  ],
+  "refreshSeconds": 60,
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "loopback"
+  },
+  "settings": [
+    {
+      "key": "printers",
+      "label": "新增機器",
+      "type": "list",
+      "default": "[]",
+      "maxItems": 20,
+      "item": [
+        {
+          "key": "model",
+          "label": "機型",
+          "type": "choice",
+          "default": "Ender-3 V3 KE",
+          "choices": [
+            {
+              "value": "Ender-3 V3 KE",
+              "label": "Ender-3 V3 KE"
+            },
+            {
+              "value": "Ender-3 V3 Plus",
+              "label": "Ender-3 V3 Plus"
+            },
+            {
+              "value": "Ender-3 V3",
+              "label": "Ender-3 V3"
+            },
+            {
+              "value": "K2 Pro",
+              "label": "K2 Pro"
+            },
+            {
+              "value": "K1C",
+              "label": "K1C"
+            },
+            {
+              "value": "other",
+              "label": "其他機型"
+            }
+          ]
+        },
+        {
+          "key": "ip",
+          "label": "印表機 IP",
+          "type": "text",
+          "default": "​"
+        },
+        {
+          "key": "custom_model",
+          "label": "其他機型名稱",
+          "type": "text",
+          "default": "​"
+        }
+      ]
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#36C6B1",
+      "density": "compact",
+      "emphasis": "strong"
+    }
+  },
+  "navigationIcon": {
+    "path": "M5 7 H19 V18 H5 Z M8 7 V4 H16 V7 M8 15 H16 M12 10 V13",
+    "background": "#13796F"
+  }
+}

@@ -3,7 +3,7 @@
   "name": "面试进度本",
   "titleAccent": "进度本",
   "author": "Resin",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "api": 1,
   "runtime": "js",
   "refreshSeconds": 60,
@@ -45,10 +45,10 @@
       {
         "key": "f1",
         "rect": [
-          16,
-          70,
-          355,
-          30
+          68,
+          66,
+          303,
+          26
         ],
         "action": "next-step"
       },
@@ -65,10 +65,10 @@
       {
         "key": "note",
         "rect": [
-          16,
-          56,
-          355,
-          156
+          12,
+          34,
+          363,
+          200
         ],
         "action": "save-note"
       }
@@ -79,27 +79,6 @@
     }
   },
   "settings": [
-    {
-      "key": "preset_companies",
-      "label": "常用公司",
-      "type": "list",
-      "default": "[{\"name\":\"字节跳动\",\"rounds\":\"3\"},{\"name\":\"腾讯\",\"rounds\":\"3\"},{\"name\":\"小红书\",\"rounds\":\"2\"}]",
-      "maxItems": 20,
-      "item": [
-        { "key": "name", "label": "公司名称", "type": "text", "default": "新公司" },
-        { "key": "rounds", "label": "默认技术面轮数", "type": "number", "default": "2", "min": 1, "max": 10, "step": 1, "precision": 0 }
-      ]
-    },
-    {
-      "key": "preset_roles",
-      "label": "常用岗位",
-      "type": "list",
-      "default": "[{\"name\":\"前端开发\"},{\"name\":\"后端开发\"},{\"name\":\"全栈开发\"}]",
-      "maxItems": 20,
-      "item": [
-        { "key": "name", "label": "岗位名称", "type": "text", "default": "新岗位" }
-      ]
-    },
     {
       "key": "remind_minutes",
       "label": "面试前提醒（分钟）",

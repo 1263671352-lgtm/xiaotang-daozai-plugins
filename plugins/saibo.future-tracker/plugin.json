@@ -1,0 +1,122 @@
+{
+    "id":  "saibo.future-tracker",
+    "name":  "期货岛屿",
+    "author":  "赛博房东",
+    "version":  "1.1.1",
+    "api":  1,
+    "runtime":  "js",
+    "entry":  "main.js",
+    "cover":  "cover.png",
+    "owner":  "status",
+    "capabilities":  [
+                         "status.page",
+                         "status.canvas",
+                         "settings",
+                         "timer",
+                         "storage",
+                         "island.pinned"
+                     ],
+    "dataVersion":  1,
+    "permissions":  {
+                        "source.read":  "https"
+                    },
+    "refreshSeconds":  60,
+    "network":  {
+                    "hosts":  [
+                                  "futsseapi.eastmoney.com",
+                                  "push2.eastmoney.com"
+                              ],
+                    "sources":  [
+                                    {
+                                        "key":  "s113",
+                                        "url":  "https://futsseapi.eastmoney.com/list/113?orderBy=zdf\u0026sort=desc\u0026pageSize=500\u0026pageIndex=0\u0026field=dm,name,p,zdf,rzjsj,qrspj"
+                                    },
+                                    {
+                                        "key":  "s115",
+                                        "url":  "https://futsseapi.eastmoney.com/list/115?orderBy=zdf\u0026sort=desc\u0026pageSize=500\u0026pageIndex=0\u0026field=dm,name,p,zdf,rzjsj,qrspj"
+                                    },
+                                    {
+                                        "key":  "s114_225",
+                                        "url":  "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2\u0026invt=2\u0026fields=f2,f12,f13,f14,f18,f28\u0026secids=114.{settings.code_1},225.{settings.code_1},114.{settings.code_2},225.{settings.code_2},114.{settings.code_3},225.{settings.code_3}"
+                                    }
+                                ],
+                    "minRefreshSeconds":  60
+                },
+    "statusLayout":  {
+                         "components":  [
+                                            {
+                                                "type":  "canvas"
+                                            }
+                                        ],
+                         "style":  {
+                                       "accent":  "#58D791",
+                                       "icon":  "chart"
+                                   }
+                     },
+    "settings":  [
+                     {
+                         "key":  "name_1",
+                         "label":  "合约一显示名（按你喜欢的写，界面上只显示这个）",
+                         "type":  "text",
+                         "default":  "品种一"
+                     },
+                     {
+                         "key":  "code_1",
+                         "label":  "合约一（可写「螺纹钢 2701」「rb2701」「115.SH703」）",
+                         "type":  "text",
+                         "default":  "螺纹钢 2701"
+                     },
+                     {
+                         "key":  "name_2",
+                         "label":  "合约二显示名",
+                         "type":  "text",
+                         "default":  "品种二"
+                     },
+                     {
+                         "key":  "code_2",
+                         "label":  "合约二（可写「烧碱 2701」「SH701」；大商/广期请写代码）",
+                         "type":  "text",
+                         "default":  "烧碱 2701"
+                     },
+                     {
+                         "key":  "name_3",
+                         "label":  "合约三显示名",
+                         "type":  "text",
+                         "default":  "品种三"
+                     },
+                     {
+                         "key":  "code_3",
+                         "label":  "合约三（大商 m2701 / 广期 lc2701 这类代码；上期郑商也可写「螺纹钢 2701」）",
+                         "type":  "text",
+                         "default":  "lc2701"
+                     },
+                     {
+                         "key":  "slots",
+                         "label":  "显示数量",
+                         "type":  "number",
+                         "default":  "3",
+                         "min":  1,
+                         "max":  3,
+                         "step":  1,
+                         "precision":  0
+                     },
+                     {
+                         "key":  "show_delta",
+                         "label":  "显示涨跌幅",
+                         "type":  "switch",
+                         "default":  "true"
+                     },
+                     {
+                         "key":  "basis_close",
+                         "label":  "涨跌幅按昨收计算（关 = 按昨结，期货习惯）",
+                         "type":  "switch",
+                         "default":  "false"
+                     },
+                     {
+                         "key":  "rotate",
+                         "label":  "岛上轮换（开：每 8 秒换一条；关：竖直三行小字一次显示）",
+                         "type":  "switch",
+                         "default":  "false"
+                     }
+                 ]
+}

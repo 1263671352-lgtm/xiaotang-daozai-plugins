@@ -1,0 +1,13 @@
+{
+  "now": 1795703400000,
+  "settings": {
+    "codes": "SH600519, sz000001",
+    "positions": "[]",
+    "up_color": "red",
+    "show_profit": "true"
+  },
+  "sources": {
+    "quotes": { "status": "ready", "text": "" }
+  },
+  "storage": {}
+}

@@ -3,7 +3,7 @@
   "name": "拓竹打印进度",
   "titleAccent": "进度",
   "author": "ou0826",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -28,7 +28,7 @@
       },
       {
         "type": "progress",
-        "variant": "ring"
+        "variant": "bar"
       },
       {
         "type": "canvas"
@@ -41,19 +41,13 @@
         "columns": 2
       },
       {
-        "type": "chart"
-      },
-      {
-        "type": "list"
-      },
-      {
         "type": "alert"
       },
       {
         "type": "text"
       },
       {
-        "type": "badge"
+        "type": "list"
       }
     ],
     "style": {

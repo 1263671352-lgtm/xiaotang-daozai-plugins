@@ -1,0 +1,43 @@
+MIT License
+
+Copyright (c) 2026 小唐的Token and Daozai contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+Third-party adapted code (MIT)
+
+Portions of material.wgsl are adapted from the following MIT-licensed official
+sample plugins of the Daozai plugin repository. Their copyright and permission
+notices are preserved here and in the material.wgsl file header:
+
+1. cayww.liquid-glass — control geometry reading (pick_control)
+   Copyright (c) cayww
+   https://github.com/Renly1994/xiaotang-daozai-plugins/blob/main/plugins/cayww.liquid-glass/material.wgsl
+   Licensed under the MIT license distributed with that plugin.
+
+2. vitohuang.shiba-pet — walk state machine and pointer-heart interaction
+   (dog_state)
+   Copyright (c) 黃丞唯
+   https://github.com/Renly1994/xiaotang-daozai-plugins/blob/main/plugins/vitohuang.shiba-pet/material.wgsl
+   Licensed under the MIT license distributed with that plugin.
+
+All other code and artwork in this package are original to this plugin.
+This plugin is inspired by Minecraft but is not affiliated with, endorsed by,
+or associated with Mojang Studios or Microsoft.

@@ -233,7 +233,7 @@ def register_metrics(path, registration):
                     "--yes", "--file", str(path)], cwd=METRICS_DIR, check=True)
 
 
-def publish(island, plugin_id, mirror_url, channel, prepare=None, metrics=False):
+def publish(island, plugin_id, mirror_url, channel, prepare=None):
     base_url = publish_origin(mirror_url)
     with tempfile.TemporaryDirectory(prefix="daozai-market-") as temporary:
         workspace = Path(temporary)
@@ -242,7 +242,7 @@ def publish(island, plugin_id, mirror_url, channel, prepare=None, metrics=False)
         zip_remote = f"{channel}/{zip_name}"
         catalog_remote = f"{channel}/catalog.json"
         data = bundle.read_bytes()
-        registration = metrics_registration(channel, plugin_id, current) if metrics else None
+        registration = metrics_registration(channel, plugin_id, current)
 
         if prepare is None:
             mirror = workspace / "mirror"
@@ -269,12 +269,11 @@ def publish(island, plugin_id, mirror_url, channel, prepare=None, metrics=False)
             raise ValueError("线上索引已存在但缺少对应安装包，不能仅更新索引")
         if index is None:
             verify_public_package(base_url, zip_remote, data)
-            if registration is not None:
-                if prepare is None:
-                    register_metrics(workspace / "metrics.sql", registration)
-                else:
-                    prepare.mkdir(parents=True, exist_ok=True)
-                    write_prepared(prepare, "metrics.sql", registration)
+            if prepare is None:
+                register_metrics(workspace / "metrics.sql", registration)
+            else:
+                prepare.mkdir(parents=True, exist_ok=True)
+                write_prepared(prepare, "metrics.sql", registration)
             print(f"{plugin_id} {current} 已发布")
             return
 
@@ -285,9 +284,8 @@ def publish(island, plugin_id, mirror_url, channel, prepare=None, metrics=False)
                 print("仅更新集市目录：沿用已公开的安装包，不重新上传 ZIP。")
             else:
                 write_prepared(prepare, zip_name, data)
+            write_prepared(prepare, "metrics.sql", registration)
             write_prepared(prepare, "catalog.json", index)
-            if registration is not None:
-                write_prepared(prepare, "metrics.sql", registration)
             print(f"{plugin_id} {current} 已准备，尚未发布")
             print(f"审定提交 {commit}")
             print(f"安装包 SHA-256 {hashlib.sha256(data).hexdigest()}")
@@ -298,8 +296,7 @@ def publish(island, plugin_id, mirror_url, channel, prepare=None, metrics=False)
             zip_path.write_bytes(data)
             git_commit_push(mirror, zip_remote, f"同步 {plugin_id} {current} 安装包")
         verify_public_package(base_url, zip_remote, data)
-        if registration is not None:
-            register_metrics(workspace / "metrics.sql", registration)
+        register_metrics(workspace / "metrics.sql", registration)
         catalog.write_bytes(index)
         action = "更新目录" if catalog_only else "上架"
         git_commit_push(mirror, catalog_remote, f"{action} {plugin_id} {current}")
@@ -313,11 +310,12 @@ def main(argv=None):
     parser.add_argument("--mirror", required=True, help="Gitee 公开镜像仓库 Git 地址")
     parser.add_argument("--channel", choices=("preview", "stable"), required=True)
     parser.add_argument("--prepare", type=Path, help="导出待发布文件的目录")
-    parser.add_argument("--metrics", action="store_true", help="推送索引前登记统计版本，导出模式生成 metrics.sql")
+    # 兼容此前文档中的发布命令，统计登记现在是固定步骤。
+    parser.add_argument("--metrics", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args(argv)
     try:
         publish(options.island.resolve(strict=True), options.plugin_id, options.mirror,
-                options.channel, options.prepare, options.metrics)
+                options.channel, options.prepare)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
 

@@ -3,12 +3,16 @@
   "name": "自选股盯盘",
   "titleAccent": "盯盘",
   "author": "Sun",
-  "version": "1.0.1",
+  "version": "1.1.4",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
   "cover": "cover.png",
   "owner": "status",
+  "navigationIcon": {
+    "path": "M4 18 H20 M5 14 L9 10 L13 13 L19 6",
+    "background": "#E24B4B"
+  },
   "capabilities": [
     "status.page",
     "status.canvas",
@@ -28,9 +32,7 @@
       "qt.gtimg.cn"
     ],
     "sources": [
-      { "key": "s1", "url": "https://qt.gtimg.cn/utf8/q={settings.code1}" },
-      { "key": "s2", "url": "https://qt.gtimg.cn/utf8/q={settings.code2}" },
-      { "key": "s3", "url": "https://qt.gtimg.cn/utf8/q={settings.code3}" }
+      { "key": "quotes", "url": "https://qt.gtimg.cn/utf8/q={settings.codes},{settings.code1},{settings.code2},{settings.code3}" }
     ],
     "minRefreshSeconds": 60
   },
@@ -39,26 +41,67 @@
   },
   "settings": [
     {
+      "key": "codes",
+      "label": "股票代码（小写 sh/sz/bj 前缀+6位，英文逗号分隔，代码间不加空格，如 sh600519,sz000001）",
+      "type": "text",
+      "default": "输入股票代码"
+    },
+    {
+      "key": "positions",
+      "label": "持仓（代码与上方股票一一对应，0 为不计算盈亏）",
+      "type": "list",
+      "default": "[]",
+      "maxItems": 3,
+      "item": [
+        {
+          "key": "code",
+          "label": "股票代码（带前缀，如 sh600519）",
+          "type": "text",
+          "default": "sh600519"
+        },
+        {
+          "key": "cost",
+          "label": "成本价",
+          "type": "number",
+          "default": "0",
+          "min": 0,
+          "max": 1000000,
+          "step": 0.01,
+          "precision": 2
+        },
+        {
+          "key": "shares",
+          "label": "持股数量",
+          "type": "number",
+          "default": "0",
+          "min": 0,
+          "max": 1000000,
+          "step": 1,
+          "precision": 0
+        }
+      ]
+    },
+    {
       "key": "code1",
-      "label": "股票代码 1（如 sh600519）",
+      "label": "旧版代码 1（升级迁移用，无需填写）",
       "type": "text",
       "default": "输入股票代码"
     },
     {
       "key": "code2",
-      "label": "股票代码 2（留空则不盯）",
+      "label": "旧版代码 2（升级迁移用，无需填写）",
       "type": "text",
       "default": "输入股票代码"
     },
     {
       "key": "code3",
-      "label": "股票代码 3（留空则不盯）",
+      "label": "旧版代码 3（升级迁移用，无需填写）",
       "type": "text",
       "default": "输入股票代码"
     },
     {
       "key": "cost1",
-      "label": "第 1 只成本价（0 为不计算盈亏）",
+      "label": "旧版成本价 1（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,
@@ -68,7 +111,7 @@
     },
     {
       "key": "cost2",
-      "label": "第 2 只成本价（0 为不计算盈亏）",
+      "label": "旧版成本价 2（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,
@@ -78,7 +121,7 @@
     },
     {
       "key": "cost3",
-      "label": "第 3 只成本价（0 为不计算盈亏）",
+      "label": "旧版成本价 3（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,
@@ -88,7 +131,7 @@
     },
     {
       "key": "shares1",
-      "label": "第 1 只持股数量（0 为不计算盈亏）",
+      "label": "旧版持股 1（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,
@@ -98,7 +141,7 @@
     },
     {
       "key": "shares2",
-      "label": "第 2 只持股数量（0 为不计算盈亏）",
+      "label": "旧版持股 2（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,
@@ -108,7 +151,7 @@
     },
     {
       "key": "shares3",
-      "label": "第 3 只持股数量（0 为不计算盈亏）",
+      "label": "旧版持股 3（升级迁移用）",
       "type": "number",
       "default": "0",
       "min": 0,

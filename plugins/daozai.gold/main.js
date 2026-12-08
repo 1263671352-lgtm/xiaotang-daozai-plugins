@@ -283,6 +283,12 @@ function chart(state) {
     return { id: "chart-" + unit + "-" + range, group, animate: FADE };
 }
 
+function quoteLabel(unit, quote) {
+    const source = quote.source === "tencent" ? "腾讯行情" : "XAUS";
+    const basis = unit === "cny" ? "国际现货折算 · 元/克" : "国际现货 · 美元/金衡盎司";
+    return source + " · " + basis;
+}
+
 function toCanvas(state) {
     const { unit, range, quote, other, otherQuote, delta, percent, deltaColor } = state;
     const nodes = [];
@@ -313,7 +319,7 @@ function toCanvas(state) {
         nodes.push(text("汇率待更新", 0, 108, 9.5, { fill: "$accent" }));
     }
     const rows = [
-        ["折合", otherQuote ? money(other, otherQuote.price) + " / " + UNITS[other].suffix : "—"],
+        [otherQuote && otherQuote.source !== quote.source ? (otherQuote.source === "tencent" ? "腾讯" : "XAUS") : "折合", otherQuote ? money(other, otherQuote.price) + " / " + UNITS[other].suffix : "—"],
         ["今日高", digits(state.high)],
         ["今日低", digits(state.low)]
     ];
@@ -324,7 +330,7 @@ function toCanvas(state) {
             text(value, 138, baseline, 10.5, { align: "right", fill: "$text", max_width: 108 })
         );
     });
-    nodes.push(chart(state), text(quote.source === "tencent" ? "腾讯行情" : "XAUS", 0, 191, 9.5, { fill: "$dim" }),
+    nodes.push(chart(state), text(quoteLabel(unit, quote), 0, 191, 9.5, { fill: "$dim", max_width: 260 }),
         text("更新 " + timeLabel(quote.updatedAt, state.offset), 387, 191, 9.5, {
             align: "right", fill: "$dim"
         }));
@@ -363,7 +369,7 @@ function refresh(input) {
     const state = computeState(input);
     const quote = state.quote;
     const status = quote
-        ? { state: "succeeded", label: "现货金价", observed_at: quote.at, expires_at: quote.at + MAX_AGE }
+        ? { state: "succeeded", label: "现货金价", summary: quoteLabel(state.unit, quote), observed_at: quote.at, expires_at: quote.at + MAX_AGE }
         : { state: "offline", label: "数据源暂不可用" };
     return {
         status, canvas: toCanvas(state), pinned: toPinned(state), notice: state.notice,

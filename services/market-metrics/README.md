@@ -19,9 +19,9 @@
 
 ## 上架登记
 
-统计上线后，预览和正式频道的 `scripts/publish.py` 上架命令都加 `--metrics`。发布脚本确认 Gitee 可公开下载已校验的 ZIP 后，使用维护者的 Cloudflare 授权登记插件及版本，再推送索引。重复执行保留现有计数和历史版本。
+预览和正式频道的 `scripts/publish.py` 都会登记统计。发布脚本确认 Gitee 可公开下载已校验的 ZIP 后，使用维护者的 Cloudflare 授权登记插件及版本，再推送索引。重复执行保留现有计数和历史版本。
 
-网页发布时同时加 `--prepare` 和 `--metrics`。在 Gitee 确认可公开下载的 ZIP 通过 SHA-256 核对后，在本目录执行登记命令，再上传 `catalog.json`。
+网页发布时加 `--prepare`，发布脚本会导出 `metrics.sql`。在 Gitee 确认可公开下载的 ZIP 通过 SHA-256 核对后，在本目录执行登记命令，再上传 `catalog.json`。
 
     npx wrangler d1 execute daozai-market-metrics --remote --file 'D:/待发布/发薪倒计时/metrics.sql'
 

@@ -1,0 +1,136 @@
+{
+  "id": "ledger.salary",
+  "name": "工资记账",
+  "titleAccent": "记账",
+  "author": "sujian159",
+  "version": "1.4.5",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "notice",
+    "storage",
+    "island.pinned",
+    "settings",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "base_salary",
+      "label": "基本工资（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "commission",
+      "label": "当月绩效/提成（元）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 1000000.0,
+      "step": 100.0,
+      "precision": 2
+    },
+    {
+      "key": "today_input",
+      "label": "今日开支（改数字即调整当天总额，明细会保留）",
+      "type": "number",
+      "default": "0",
+      "min": 0.0,
+      "max": 100000.0,
+      "step": 1.0,
+      "precision": 2
+    },
+    {
+      "key": "payday",
+      "label": "发薪日（每月几号）",
+      "type": "number",
+      "default": "15",
+      "min": 1.0,
+      "max": 31.0,
+      "step": 1.0,
+      "precision": 0
+    },
+    {
+      "key": "payday_mode",
+      "label": "发薪日显示口径",
+      "type": "choice",
+      "default": "next",
+      "choices": [
+        {
+          "value": "next",
+          "label": "自动（过了就跳到下个月）"
+        },
+        {
+          "value": "month",
+          "label": "只看本月（过了显示已发薪几天）"
+        }
+      ]
+    }
+  ],
+  "refreshSeconds": 300,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "canvasFields": [
+      {
+        "key": "base",
+        "rect": [
+          26,
+          84,
+          96,
+          22
+        ],
+        "placeholder": "基本工资",
+        "action": "save-base"
+      },
+      {
+        "key": "commission",
+        "rect": [
+          174,
+          84,
+          82,
+          22
+        ],
+        "placeholder": "绩效/提成",
+        "action": "save-commission"
+      },
+      {
+        "key": "entry",
+        "rect": [
+          0,
+          220,
+          196,
+          24
+        ],
+        "placeholder": "午餐25",
+        "action": "save-entry"
+      }
+    ],
+    "style": {
+      "surface": "card",
+      "accent": "#58D791",
+      "emphasis": "normal",
+      "density": "comfortable",
+      "icon": "chart"
+    }
+  },
+  "navigationIcon": {
+    "path": "M6 8H18V19H6Z M6 8L8 5H16L18 8 M12 10V17 M9.5 12.5H14.5",
+    "background": "#1D6B47"
+  }
+}

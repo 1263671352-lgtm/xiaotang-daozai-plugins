@@ -40,7 +40,7 @@ test("XAUS 离线时用腾讯伦敦金和美元兑人民币折算，优先使用
     const input = fixture("tencent");
     const output = run("refresh", input);
     assert.equal(output.status.state, "succeeded");
-    assert.ok(messages(output).includes("腾讯行情"));
+    assert.ok(messages(output).includes("腾讯行情 · 国际现货折算 · 元/克"));
     assert.ok(messages(output).includes("$3,565.5 / 盎司"));
     assert.ok(pinned(output).includes("¥763.5"));
     assert.ok(pinned(act(input, "unit-usd")).includes("$3,565.5"));
@@ -224,4 +224,15 @@ test("走势图含价格和时间刻度、提醒线、悬停读数和可切换�
     const initial = run("refresh", { ...fixture("usd"), storage: null });
     assert.equal(initial.pinned.canvas.fit_width, true);
     assert.ok(!initial.pinned.canvas.nodes.some(node => node.points));
+});
+
+test("标明真实来源、单位与国际现货口径，混合报价不标为折合", () => {
+    const primary = fixture("cny");
+    assert.match(run("refresh", primary).status.summary, /^XAUS · 国际现货折算 · 元\/克$/);
+    assert.match(act(primary, "unit-usd").status.summary, /^XAUS · 国际现货 · 美元\/金衡盎司$/);
+    const fallback = fixture("tencent");
+    const mixed = {...fallback, sources: {...fallback.sources, cny: quote(primary, "cny", fallback.now, 946.2)}};
+    assert.ok(messages(run("refresh", mixed)).includes("腾讯"));
+    assert.ok(!messages(run("refresh", mixed)).includes("折合"));
+    assert.equal(run("refresh", fixture("offline")).status.summary, undefined);
 });

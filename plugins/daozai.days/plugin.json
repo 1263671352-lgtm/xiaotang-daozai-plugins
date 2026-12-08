@@ -3,7 +3,7 @@
   "name": "我的日子",
   "titleAccent": "日子",
   "author": "岛仔",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",

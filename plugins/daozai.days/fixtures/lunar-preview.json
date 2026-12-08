@@ -1,0 +1,7 @@
+{
+  "now": 1771293600000,
+  "settings": {
+    "show_holidays": "false",
+    "days": "[{\"name\":\"农历生日\",\"date\":\"2020-01-01\",\"kind\":\"birthday\",\"yearly\":\"农历1-1\",\"icon\":\"flag\",\"color\":\"red\",\"pinned_text\":\"默认\"}]"
+  }
+}

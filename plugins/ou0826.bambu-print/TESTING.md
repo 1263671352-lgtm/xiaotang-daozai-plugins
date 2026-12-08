@@ -36,9 +36,10 @@ Get-ChildItem .\fixtures\*.json | ForEach-Object {
 | `paused-hms` | 断料暂停 + 2 项 HMS | `paused` · `已暂停 · benchy.3mf`，出现告警 |
 | `finish` | 已完成 100% | `succeeded` · `已完成 · benchy.3mf` |
 | `no-progress` | 字段缺失（无百分比/层数/剩余） | `running`，不报错、不出现空指标 |
-| `printer-offline` | 桥在、`online:false` | `offline` · **打印机离线** |
-| `stale` | 桥在、`age:45` | `offline` · **监控没有新数据** |
-| `bridge-down` | 来源 `offline` | `offline` · **监控没在运行** |
+| `printer-offline` | 桥在、`online:false` | `offline` · **打印机离线**；进度与读数留空，历史进两行「上次…」 |
+| `stale` | 桥在、`age:45` | `offline` · **监控没有新数据**；同上，不回填旧读数 |
+| `bridge-down` | 来源 `offline` | `offline` · **监控没在运行**；同上（应用里此页由宿主接管） |
+| `upgrade-from-1.0.0` | 1.0.0 实际生成的 storage（层数/温度在 `last.metrics`）+ 桥在但打印机离线 | `offline` · 上次读数与上次温度从旧字段回读 |
 | `bad-api` | `api:2` | `error` · 状态格式不符 |
 | `unconfigured` | 尚未授权 | `idle` · 请授权本机状态桥 |
 
@@ -51,6 +52,17 @@ Get-ChildItem .\fixtures\*.json | ForEach-Object {
 | x1e-by-code | `C13`（原始代号） | `printer-x1e.png` |
 | h2d-pro | H2D Pro（带 HMS） | `printer-h2d-pro.png` |
 | bridge-down / bad-api / unconfigured | — | 不画机型图 |
+
+`upgrade-from-1.0.0` 的 `storage` 是直接跑 1.0.0 的 `main.js` 抓出来的原样快照
+（`{label, percent, metrics:[{层数/喷嘴/热床}], model, at}`，另带一个 1.0.0 遗留的 `temps` 数字数组）。
+新版字段缺失时会回读 `last.metrics`，所以原位升级后的第一次离线仍能看到层数与温度；
+这些旧值同样只进「上次」区，不会回填当前区。
+
+三种离线都核对过「当前区无旧值 + 历史区两行」：`progress_pct` 与 `metrics` 为空，
+`items` 恰好是「上次读数」（进度 · 层数 · 多久以前）和「上次温度」两项；离线文案不再引用旧的任务状态。
+
+版式检查（宿主 `expanded_height()` 实测）：打印中 239、暂停 267、打印机离线 176，均低于岛仔的状态页上限 348；
+旧版（环形进度 + 124 pt 大图 + 折线 + 列表 + 标签）约 418，超出上限导致底部导航被裁切。
 
 包内图片：13 张，单张最长边 220 px，合计 356 KiB（上限 512 KiB），全部为官方透明底正视图。
 

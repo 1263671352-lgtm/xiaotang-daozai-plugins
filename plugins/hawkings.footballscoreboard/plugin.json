@@ -3,7 +3,7 @@
   "name": "足球比分牌",
   "titleAccent": "比分牌",
   "author": "hawkings",
-  "version": "1.2.5",
+  "version": "1.2.15",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -31,11 +31,15 @@
     "sources": [
       {
         "key": "board",
-        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=50"
+        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=17"
       },
       {
         "key": "chn",
-        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/chn.1/scoreboard?limit=20"
+        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/chn.1/scoreboard?limit=8"
+      },
+      {
+        "key": "fra",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard?limit=10"
       }
     ],
     "minRefreshSeconds": 60
@@ -43,9 +47,28 @@
   "settings": [
     {
       "key": "date",
-      "label": "看板日期（留作预览；下一场自动从当前时间往后算）",
+      "label": "比赛提醒日（选一天，当天推送关注球队的赛程提醒，只推一次）",
       "type": "date",
       "default": "2026-11-27"
+    },
+    {
+      "key": "daily",
+      "label": "每天提醒（每天 8 点后第一次刷新推送当天赛程）",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "goals",
+      "label": "比分通知（进球和完场时推送比分）",
+      "type": "switch",
+      "default": "true"
+    },
+    {
+      "key": "intro",
+      "label": "功能介绍",
+      "type": "text",
+      "default": "关注球队后，状态页显示实时比分和下一场；点「选球队」可跨联赛多选，常驻条显示两队队徽与比分。「比赛提醒日」到当天会推送关注球队的赛程。",
+      "multiline": true
     }
   ],
   "statusLayout": {

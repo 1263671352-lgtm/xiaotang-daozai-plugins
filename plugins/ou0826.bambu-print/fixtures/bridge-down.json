@@ -4,5 +4,16 @@
     "bridge": {
       "status": "offline"
     }
+  },
+  "storage": {
+    "last": {
+      "label": "打印中 · benchy.3mf",
+      "detail": "118/320 层",
+      "layer": "118/320 层",
+      "temps": "喷嘴 215 °C · 热床 60 °C",
+      "percent": 37,
+      "model": "A1 mini",
+      "at": 1796000000
+    }
   }
 }

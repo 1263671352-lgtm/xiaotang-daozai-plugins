@@ -1,0 +1,111 @@
+{
+  "id": "yangshuai.fx-rates",
+  "name": "实时汇率",
+  "titleAccent": "汇率",
+  "author": "yangshuai",
+  "version": "1.0.0",
+  "navigationIcon": {
+    "path": "M4 7H17M17 7L14 4M17 7L14 10M20 17H7M7 17L10 14M7 17L10 20",
+    "background": "#0F766E"
+  },
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "notice",
+    "storage",
+    "island.pinned",
+    "settings",
+    "timer"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "https"
+  },
+  "refreshSeconds": 300,
+  "network": {
+    "hosts": [
+      "qt.gtimg.cn",
+      "open.er-api.com"
+    ],
+    "sources": [
+      {
+        "key": "tencent",
+        "url": "https://qt.gtimg.cn/utf8/q=whUSDCNY,whEURCNY,whHKDCNY,whGBPCNY,whAUDCNY,whCADCNY,whSGDCNY,whCHFCNY"
+      },
+      {
+        "key": "erapi",
+        "url": "https://open.er-api.com/v6/latest/CNY"
+      }
+    ],
+    "minRefreshSeconds": 60
+  },
+  "attribution": {
+    "label": "Rates By Exchange Rate API · 腾讯行情",
+    "url": "https://open.er-api.com"
+  },
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#14B8A6",
+      "icon": "chart"
+    }
+  },
+  "settings": [
+    {
+      "key": "currencies",
+      "label": "关注货币代码（逗号分隔，支持全球160+币种）",
+      "type": "text",
+      "default": "USD,JPY,HKD,EUR,GBP,KRW,THB,SGD"
+    },
+    {
+      "key": "amount",
+      "label": "速算基准金额",
+      "type": "number",
+      "default": "100",
+      "min": 1,
+      "max": 100000,
+      "step": 1,
+      "precision": 2
+    },
+    {
+      "key": "direction",
+      "label": "速算方向",
+      "type": "choice",
+      "default": "to_cny",
+      "choices": [
+        { "value": "to_cny", "label": "外币 → 人民币" },
+        { "value": "from_cny", "label": "人民币 → 外币" }
+      ]
+    },
+    {
+      "key": "alert_rate",
+      "label": "首项提醒汇率（0 为关闭）",
+      "type": "number",
+      "default": "0",
+      "min": 0,
+      "max": 1000,
+      "step": 0.01,
+      "precision": 2
+    },
+    {
+      "key": "up_color",
+      "label": "涨跌颜色",
+      "type": "choice",
+      "default": "red",
+      "choices": [
+        { "value": "red", "label": "红涨绿跌" },
+        { "value": "green", "label": "绿涨红跌" }
+      ]
+    }
+  ]
+}

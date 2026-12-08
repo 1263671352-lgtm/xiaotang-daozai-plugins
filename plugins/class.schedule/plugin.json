@@ -1,0 +1,144 @@
+{
+  "id": "class.schedule",
+  "name": "课程表",
+  "author": "jialeding1220-lgtm",
+  "version": "1.1.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "settings",
+    "status.page",
+    "status.canvas",
+    "storage",
+    "timer",
+    "island.pinned",
+    "action"
+  ],
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "file"
+  },
+  "settings": [
+    {
+      "key": "semester_title",
+      "label": "课表标题",
+      "type": "text",
+      "default": "我的课表"
+    },
+    {
+      "key": "term_start",
+      "label": "学期首周周一",
+      "type": "date",
+      "default": "2026-09-07"
+    },
+    {
+      "key": "current_week",
+      "label": "当前周数（0 为自动）",
+      "type": "number",
+      "default": "0",
+      "min": 0,
+      "max": 30,
+      "step": 1
+    },
+    {
+      "key": "total_weeks",
+      "label": "本学期总周数",
+      "type": "number",
+      "default": "18",
+      "min": 1,
+      "max": 30,
+      "step": 1
+    },
+    {
+      "key": "periods",
+      "label": "课程时间设置",
+      "type": "text",
+      "multiline": true,
+      "default": "1-2|10:00|11:40\n3-4|12:05|13:45\n5-6|15:30|17:10\n7-8|17:35|19:15\n9-10|20:00|21:40"
+    },
+    {
+      "key": "lead_min",
+      "label": "课前提醒",
+      "type": "number",
+      "default": "20",
+      "min": 0,
+      "max": 60,
+      "step": 5,
+      "unit": "分钟"
+    },
+    {
+      "key": "pin_mode",
+      "label": "岛上常驻显示",
+      "type": "choice",
+      "default": "next",
+      "choices": [
+        {
+          "value": "next",
+          "label": "明天首节"
+        },
+        {
+          "value": "detail",
+          "label": "课程与地点"
+        }
+      ]
+    },
+    {
+      "key": "courses",
+      "label": "课程",
+      "type": "list",
+      "default": "[]",
+      "maxItems": 20,
+      "item": [
+        {
+          "key": "name",
+          "label": "课程名",
+          "type": "text",
+          "default": "课程名"
+        },
+        {
+          "key": "weekday",
+          "label": "星期（1-7）",
+          "type": "number",
+          "default": "1",
+          "min": 1,
+          "max": 7,
+          "step": 1
+        },
+        {
+          "key": "start",
+          "label": "上课时间",
+          "type": "time",
+          "default": "08:00"
+        },
+        {
+          "key": "end",
+          "label": "下课时间",
+          "type": "time",
+          "default": "09:40"
+        },
+        {
+          "key": "place",
+          "label": "地点",
+          "type": "text",
+          "default": "教室"
+        },
+        {
+          "key": "teacher",
+          "label": "教师",
+          "type": "text",
+          "default": "任课教师"
+        },
+        {
+          "key": "weeks",
+          "label": "周次",
+          "type": "text",
+          "default": "1-18"
+        }
+      ]
+    }
+  ],
+  "refreshSeconds": 60
+}
