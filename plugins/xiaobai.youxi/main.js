@@ -659,7 +659,8 @@ function drawTic(o, nodes) {
 /* ---------- 7. 猜数字 ---------- */
 function guessNew(o) {
     var s = sg(o, "guess");
-    s.secret = 1 + Math.floor(rng32((o.seed + 7919) | 0)() * 100);
+    s.nonce = toInt(s.nonce, 0) + 1;
+    s.secret = 1 + Math.floor(rng32((o.seed + 7919 + s.nonce * 104729) | 0)() * 100);
     s.buf = ""; s.hist = []; s.state = "play"; s.tries = 0; s.lo = 1; s.hi = 100;
 }
 function applyGuess(o, id) {
@@ -705,19 +706,19 @@ function drawGuess(o, nodes) {
         nodes.push({ text: s.hist[i] || "· · ·", at: [26, 124 + i * 18], size: 12, fill: s.hist[i] ? (s.hist[i].indexOf("命中") >= 0 ? K.gold : K.muted) : K.dim });
         nodes.push({ line: [24, 130 + i * 18, 362, 130 + i * 18], stroke: K.line, width: 1, opacity: 0.5 });
     }
-    nodes.push({ text: "可能区间", at: [12, 206], size: 9, fill: K.muted });
-    nodes.push({ rect: [12, 212, 363, 14], r: 7, fill: K.card2, stroke: K.line, width: 1 });
+    nodes.push({ text: "可能区间", at: [12, 204], size: 9, fill: K.muted });
+    nodes.push({ rect: [12, 210, 363, 12], r: 6, fill: K.card2, stroke: K.line, width: 1 });
     var a = clamp((s.lo - 1) / 99, 0, 1), b2 = clamp((s.hi - 1) / 99, 0, 1);
-    if (b2 >= a) nodes.push({ rect: [13 + 361 * a, 213, Math.max(3, 361 * (b2 - a)), 12], r: 6, fill: K.gold2 });
-    nodes.push({ text: s.lo + " ~ " + s.hi, at: [W - 12, 206], size: 9, align: "right", fill: K.gold });
+    if (b2 >= a) nodes.push({ rect: [13 + 361 * a, 211, Math.max(3, 361 * (b2 - a)), 10], r: 5, fill: K.gold2 });
+    nodes.push({ text: s.lo + " ~ " + s.hi, at: [W - 12, 204], size: 9, align: "right", fill: K.gold });
     if (s.state === "win") {
-        nodes.push({ text: "猜中了！答案 " + s.secret, at: [193, 245], size: 12, weight: 700, align: "center", fill: K.gold });
-        btn(nodes, 268, 232, 107, 26, "再来一局", "gunew", true);
+        nodes.push({ text: "猜中了！答案 " + s.secret, at: [12, 236], size: 11, weight: 700, fill: K.gold });
+        btn(nodes, 268, 224, 107, 24, "再来一局", "gunew", true);
     }
-    var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "x", "0", "✓"];
+    var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "x", "0", "确认"];
     for (i = 0; i < 12; i++) {
-        var x = 118 + (i % 3) * 52, y = 270 + Math.floor(i / 3) * 29;
-        btn(nodes, x, y, 46, 26, keys[i], keys[i] === "✓" ? "gook" : "gd" + keys[i], keys[i] === "✓");
+        var x = 16 + (i % 6) * 59, y = 260 + Math.floor(i / 6) * 32;
+        btn(nodes, x, y, 54, 26, keys[i], keys[i] === "确认" ? "gook" : "gd" + keys[i], keys[i] === "确认");
     }
 }
 
@@ -847,6 +848,7 @@ function applyBusy(o, id) {
     if (!s.task) busyNew(o);
     if (id === "bsnew") { busyNew(o); return; }
     if (id === "bspush") {
+        if (s.pct >= 100) return;
         s.pct = Math.min(100, s.pct + 3 + Math.floor(r() * 12));
         s.logs = s.logs || [];
         s.logs.unshift("正在处理 · " + Math.floor(r() * 900 + 100) + " 条记录");
