@@ -1,0 +1,39 @@
+{
+  "navigationIcon": {
+    "path": "M12 6.8C14.87196 6.8 17.2 9.12804 17.2 12C17.2 14.87196 14.87196 17.2 12 17.2C9.12804 17.2 6.8 14.87196 6.8 12C6.8 9.12804 9.12804 6.8 12 6.8Z M9.7 7.7H14.3 M8.0 9.5H16.0 M7.4 11.3H16.6 M7.5 13.1H16.5 M8.3 14.9H15.7 M10.4 16.7H13.6 M12.0 6.0L12.0 3.0 M16.2 7.8L17.9 6.1 M18.0 12.0L21.0 12.0 M16.2 16.2L17.9 17.9 M12.0 18.0L12.0 21.0 M7.8 16.2L6.1 17.9 M6.0 12.0L3.0 12.0 M7.8 7.8L6.1 6.1",
+    "background": "#C9664C"
+  },
+  "id": "hxv1999.minesweeper",
+  "name": "扫雷",
+  "author": "少年如故<@Hxv1999>",
+  "version": "1.1.9",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "storage",
+    "island.pinned",
+    "timer",
+    "settings"
+  ],
+  "refreshSeconds": 60,
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [],
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#C9664C",
+      "surface": "plain"
+    }
+  }
+}
