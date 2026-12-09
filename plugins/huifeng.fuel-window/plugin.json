@@ -3,7 +3,7 @@
   "name": "今日油价",
   "titleAccent": "油价",
   "author": "huifeng",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
