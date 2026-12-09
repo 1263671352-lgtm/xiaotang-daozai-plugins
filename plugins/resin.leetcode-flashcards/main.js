@@ -67,15 +67,25 @@ const SAMPLE_JSON = JSON.stringify({
             number: 198,
             slug: "house-robber",
             title: "打家劫舍",
-            description: "不能连续偷相邻房屋，求最高金额。",
+            description: "给定非负整数数组表示每间房的金额，不能连续偷相邻房屋，求最高总金额。",
             input: "整数数组 nums",
-            output: "最高总金额",
-            constraints: "1 <= nums.length <= 100",
-            example: "[1,2,3,1] -> 4",
+            output: "最高总金额（整数）",
+            constraints: "1 <= nums.length <= 100，0 <= nums[i] <= 400",
+            example: "1. [1,2,3,1] -> 4\n2. [2,7,9,3,1] -> 12",
             url: "https://leetcode.cn/problems/house-robber/"
         }
     ]
 }, null, 2);
+const COMPACT_SAMPLE_JSON = "{\"category\":\"二分查找\",\"number\":69,\"slug\":\"sqrtx\",\"title\":\"x 的平方根\",\"description\":\"非负整数 x，求算术平方根的整数部分\",\"input\":\"非负整数 x\",\"output\":\"平方根整数部分\",\"constraints\":\"0<=x<=2^31-1\",\"example\":\"x=8 -> 2\"}";
+
+function sanitizeMultiline(raw, max = 200) {
+    if (typeof raw !== "string" || !raw) return "";
+    const normalized = raw.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+    return [...normalized]
+        .filter(ch => ch === "\n" || (ch >= " " && ch !== "\x7f" && !(ch >= "\x80" && ch <= "\x9f")))
+        .slice(0, max)
+        .join("");
+}
 // 全面适配岛仔宿主的主题语义色（$card / $track / $text / $muted / $dim / $accent）。
 const COLOR = {
     panel: "$card",
@@ -389,6 +399,7 @@ function init(input) {
             returnMode: ui.returnMode,
             addStep: Number.isInteger(ui.addStep) ? ui.addStep : 0,
             addDraft: ui.addDraft ?? {},
+            importDraft: typeof ui.importDraft === "string" ? sanitizeMultiline(ui.importDraft) : "",
             editingSlug: ui.editingSlug ?? null,
             confirmDelete: ui.confirmDelete ?? null,
             draft: ui.draft
@@ -727,7 +738,8 @@ function codeTokens(code, language) {
                 }
                 j++;
             }
-            tokens.push({type: ch === "'" && !triple && j - i <= 4 ? "char" : "string", content: code.slice(i, j)});
+            const isJsonKey = ch === '"' && !triple && /^\s*:/.test(code.slice(j, j + 16));
+            tokens.push({type: isJsonKey ? "builtin" : (ch === "'" && !triple && j - i <= 4 ? "char" : "string"), content: code.slice(i, j)});
             i = j;
             continue;
         }
@@ -770,9 +782,9 @@ function codeTokens(code, language) {
 
 function codeBlock(nodes, code, language, x, top, width) {
     const glyphs = [];
-    const lineHeight = 15;
-    const inset = 8;
-    let y = top + 14;
+    const lineHeight = 15.5;
+    const inset = 10;
+    let y = top + 15;
     let column = x + inset;
 
     function draw(token, fill) {
@@ -785,7 +797,7 @@ function codeBlock(nodes, code, language, x, top, width) {
                     y += lineHeight;
                     continue;
                 }
-                const advance = ch.codePointAt(0) < 128 ? 6.6 : 11;
+                const advance = ch.codePointAt(0) < 128 ? 6.6 : 11.5;
                 if (column + advance > x + width - inset) {
                     column = x + inset;
                     y += lineHeight;
@@ -798,9 +810,11 @@ function codeBlock(nodes, code, language, x, top, width) {
         }
     }
     draw(codeTokens(code, language), COLOR.code);
-    const height = y - top + 8;
+    const height = y - top + 9;
     for (let offset = 0; offset < height; offset += 1200) {
-        nodes.push(panel([x, top + offset, width, Math.min(1200, height - offset)], COLOR.editor, {r: 5}));
+        nodes.push(panel([x, top + offset, width, Math.min(1200, height - offset)], COLOR.editor, {
+            r: 6, stroke: "#FFFFFF1A", width: 1
+        }));
     }
     nodes.push(...glyphs);
     return top + height;
@@ -1031,7 +1045,7 @@ function editBody(nodes, question, form, alert) {
         ...button("保存思路", 24, FOOTER_Y, 96, "commit", "primary"),
         ...button("取消", 127, FOOTER_Y, 56, "cancel"),
         ...button("清空", 190, FOOTER_Y, 48, "clear-note"),
-        label("Markdown · 点刷新同步预览", 363, FOOTER_Y + 15.5, {align: "right", size: 9, fill: COLOR.dim})
+        label(`${[...value].length}/200 字 · 点刷新预览`, 363, FOOTER_Y + 15.5, {align: "right", size: 9, fill: COLOR.dim})
     );
     return {
         fields: [{key: "note", label: "思路（Markdown）", max: 200, multiline: true, value}],
@@ -1043,26 +1057,26 @@ const ADD_STEPS = [
     {
         title: "1/5 题名与要求",
         hint: "参考：题名填「单词搜索」（不带题号）；要求填核心题意，支持回车换行",
-        f1: {key: "title", fieldLabel: "如：单词搜索（必填）", label: "题名", max: 40, color: "#5B9BFF"},
+        f1: {key: "title", fieldLabel: "如：单词搜索（必填）", label: "题名", max: 200, color: "#5B9BFF"},
         f2: {key: "description", fieldLabel: "核心题意描述（必填）", label: "题目要求", max: 200, color: "#5B9BFF", multiline: true}
     },
     {
         title: "2/5 分类与约束",
         hint: "参考：分类如「回溯」；约束如「1 ≤ m,n ≤ 6，word 长 1～15」",
-        f1: {key: "category", fieldLabel: "如：回溯（默认）", label: "专题分类", max: 20, color: "#A47CF3"},
-        f2: {key: "constraints", fieldLabel: "数据范围与进阶（选填）", label: "约束条件", max: 120, color: "#F59E0B", multiline: true}
+        f1: {key: "category", fieldLabel: "如：回溯（默认）", label: "专题分类", max: 200, color: "#A47CF3"},
+        f2: {key: "constraints", fieldLabel: "数据范围与进阶（选填）", label: "约束条件", max: 200, color: "#F59E0B", multiline: true}
     },
     {
         title: "3/5 题号与链接",
         hint: "参考：题号填纯数字如「79」；链接如 https://leetcode.cn/problems/word-search/",
-        f1: {key: "number", fieldLabel: "纯数字如 79（选填）", label: "题号", max: 10, color: "#A47CF3"},
+        f1: {key: "number", fieldLabel: "纯数字如 79（选填）", label: "题号", max: 200, color: "#A47CF3"},
         f2: {key: "url", fieldLabel: "力扣原题链接（选填）", label: "原题链接", max: 200, color: "#34C78A", multiline: true, singleLineValue: true}
     },
     {
         title: "4/5 输入与输出",
         hint: "参考：输入如「m×n 网格 board，字符串 word」；输出如「返回 true/false」",
-        f1: {key: "input", fieldLabel: "输入参数说明（选填）", label: "输入说明", max: 120, color: "#5B9BFF"},
-        f2: {key: "output", fieldLabel: "返回值说明（选填）", label: "输出说明", max: 120, color: "#34C78A", multiline: true}
+        f1: {key: "input", fieldLabel: "输入参数说明（选填）", label: "输入说明", max: 200, color: "#5B9BFF"},
+        f2: {key: "output", fieldLabel: "返回值说明（选填）", label: "输出说明", max: 200, color: "#34C78A", multiline: true}
     },
     {
         title: "5/5 样例",
@@ -1156,23 +1170,44 @@ function addBody(nodes, state, form, alert) {
 }
 
 function importBody(nodes, state, form = {}, alert = "") {
-    formHeader(nodes, "JSON 导入", "粘贴单题 JSON（≤200 字符），解析后直接加入自选题");
+    formHeader(nodes, "JSON 导入", "粘贴 JSON（≤200 字符），解析后加入自选题");
     addImportTabs(nodes, "import");
-    const val = form.f2 ?? "";
-    nodes.push(panel([24, 48, 339, 40], COLOR.panel, {r: 6}));
-    paragraph(nodes, "示例：{\"category\":\"回溯\",\"number\":79,\"title\":\"单词搜索\",\"description\":\"从网格出发按顺序拼出 word\"}", 32, 62, 323, {size: 9, lineHeight: 13, fill: COLOR.muted});
-    nodes.push(label("单题 JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
+    const val = sanitizeMultiline(form.f2 ?? state.ui.importDraft ?? "");
+    nodes.push(label("JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
     nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
-    if (alert) nodes.push(label(alert, 24, 200, {size: 9.5, fill: COLOR.error, max_width: 339}));
+    if (alert) nodes.push(label(alert, 24, 198, {size: 9.5, fill: COLOR.error, max_width: 339}));
     nodes.push(
-        {rect: [24, FOOTER_Y, 102, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
-        label("解析并导入", 75, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
-        ...button("返回", 134, FOOTER_Y, 64, "cancel")
+        {rect: [24, FOOTER_Y, 94, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "confirm-import"}, hover: {fill: THEME.custom.hover}},
+        label("解析并导入", 71, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
+        ...button("JSON 示例", 125, FOOTER_Y, 76, "import-example"),
+        ...button("返回", 208, FOOTER_Y, 54, "cancel"),
+        label(`${[...val].length}/200 字`, 363, FOOTER_Y + 15.5, {align: "right", size: 9, fill: COLOR.dim})
     );
     return {
-        fields: [{key: "f2", label: "单题 JSON", max: 200, multiline: true, value: val}],
+        fields: [{key: "f2", label: "JSON 内容", max: 200, multiline: true, value: val}],
         actions: [{id: "next-step", label: "解析并导入"}, {id: "confirm-import", label: "解析并导入"}]
     };
+}
+
+function importExampleBody(nodes) {
+    formHeader(nodes, "JSON 示例", "完整字段参考（含分类、题号、题意、约束、样例、链接）");
+    nodes.push(...button("返回导入", 295, 7, 68, "import", "neutral", {height: 21, size: 9.5}));
+    const exampleContent = [];
+    const endY = codeBlock(exampleContent, SAMPLE_JSON, "javascript", 24, 48, 339);
+    nodes.push({
+        id: "import-example-scroll",
+        clip: [24, 48, 339, 184],
+        ...(endY > 232 ? {scroll: {axis: "y", content: endY - 48 + 6}} : {}),
+        group: scrollContent(exampleContent, 24, 339)
+    });
+    nodes.push(
+        {rect: [24, FOOTER_Y, 78, FOOTER_H], r: 6, fill: THEME.custom.accent, hit: {action: "import"}, hover: {fill: THEME.custom.hover}},
+        label("返回导入", 63, FOOTER_Y + 15.5, {align: "center", size: 10.5, weight: 650, fill: COLOR.accentInk}),
+        ...button("复制完整示例", 109, FOOTER_Y, 94, {copy: SAMPLE_JSON}),
+        ...button("复制精简示例", 210, FOOTER_Y, 94, {copy: COMPACT_SAMPLE_JSON}),
+        label("共 10 字段", 363, FOOTER_Y + 15.5, {align: "right", size: 9, fill: COLOR.dim})
+    );
+    return {};
 }
 
 function topicMenu(nodes, state) {
@@ -1377,7 +1412,7 @@ function render(state, form = state.ui.draft ?? {}, alert) {
     const {ui} = state;
     const question = context.question;
     const note = question && noteFor(state, question);
-    const focused = ["edit", "add", "import"].includes(ui.mode);
+    const focused = ["edit", "add", "import", "import-example"].includes(ui.mode);
     if (!question && !focused) ui.mode = "browse";
     const nodes = [];
     const status = {state: "idle", label: "力扣速记卡"};
@@ -1388,6 +1423,8 @@ function render(state, form = state.ui.draft ?? {}, alert) {
         Object.assign(status, addBody(nodes, state, form, alert));
     } else if (ui.mode === "import") {
         Object.assign(status, importBody(nodes, state, form, alert));
+    } else if (ui.mode === "import-example") {
+        Object.assign(status, importExampleBody(nodes));
     }
 
     if (!focused) {
@@ -1407,7 +1444,7 @@ function render(state, form = state.ui.draft ?? {}, alert) {
             const emptyTitle = ui.tab === "custom" ? "还没有自选题" : ui.tab === "freq" ? "还没有高频标记" : "题库暂为空";
             nodes.push(label(emptyTitle, CONTENT_X, BODY_TOP + 13, {size: 14, weight: 700}));
             if (ui.tab === "custom") {
-                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴单题 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
+                paragraph(nodes, "点击右上角「+ 添加 / 导入」可分步手动添加新题，或粘贴 JSON 导入。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
             } else if (ui.tab === "freq") {
                 paragraph(nodes, "在 Hot 100 或自选题的题面右上角点击 ☆，即可将题目标记加入高频清单，思路笔记自动同步。", CONTENT_X, BODY_TOP + 34, CONTENT_W, {size: 10.5, lineHeight: 16, fill: COLOR.muted});
             }
@@ -1555,10 +1592,18 @@ function action(input) {
             syncBrowseMode(state);
         }
     } else if (id === "add" || id === "import") {
-        if (ui.mode !== "add" && ui.mode !== "import") {
-            Object.assign(ui, {returnTab: ui.tab, returnSlug: ui.slug, addStep: 0, addDraft: {}, editingSlug: null});
+        if (!["add", "import", "import-example"].includes(ui.mode)) {
+            Object.assign(ui, {returnTab: ui.tab, returnSlug: ui.slug, addStep: 0, addDraft: {}, importDraft: "", editingSlug: null});
+        } else if (ui.mode === "import") {
+            ui.importDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
+        } else if (ui.mode === "add") {
+            captureStepForm(state, form);
         }
         ui.mode = id;
+        return render(state, {});
+    } else if (id === "import-example" && ui.mode === "import") {
+        ui.importDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
+        ui.mode = "import-example";
     } else if (id === "edit-custom" && ui.tab === "custom" && question) {
         Object.assign(ui, {
             returnTab: ui.tab,
@@ -1596,7 +1641,9 @@ function action(input) {
         ui.addStep = Math.max(0, ui.addStep - 1);
         return render(state, {});
     } else if ((id === "confirm-import" || id === "next-step") && ui.mode === "import") {
-        const rawText = (form.f2 ?? "").trim();
+        const rawDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
+        ui.importDraft = rawDraft;
+        const rawText = rawDraft.trim();
         const info = parseImportSource({status: "ready", text: rawText.startsWith("[") || rawText.includes("\"questions\"") ? rawText : "[" + rawText + "]"}, [...state.bundled, ...state.custom]);
         if (info.status !== "ready" || info.ready.length === 0) {
             const msg = info.status === "invalid_json"
@@ -1604,7 +1651,7 @@ function action(input) {
                 : info.duplicates > 0
                     ? "这道题已在题库中（Hot 100 或自选题已存在）。"
                     : "未解析到有效新题目（需含 title 和 description）。";
-            return render(state, form, msg);
+            return render(state, {f2: rawDraft}, msg);
         }
         state.custom = [...state.custom, ...info.ready];
         state.customTopics = customTopicsFor(state.custom);
@@ -1615,6 +1662,7 @@ function action(input) {
             slug: info.ready[0].slug,
             page: 0,
             mode: "browse",
+            importDraft: "",
             returnTab: null,
             returnSlug: null
         });
@@ -1675,8 +1723,8 @@ function action(input) {
     } else if (id === "hide-note") {
         ui.mode = "browse";
     } else if (id === "cancel") {
-        if (ui.mode === "add" || ui.mode === "import") {
-            Object.assign(ui, {tab: ui.returnTab ?? "custom", slug: ui.returnSlug, mode: "browse", addStep: 0, addDraft: {}, editingSlug: null, returnTab: null, returnSlug: null});
+        if (["add", "import", "import-example"].includes(ui.mode)) {
+            Object.assign(ui, {tab: ui.returnTab ?? "custom", slug: ui.returnSlug, mode: "browse", addStep: 0, addDraft: {}, importDraft: "", editingSlug: null, returnTab: null, returnSlug: null});
         } else {
             ui.mode = ui.mode === "edit" && question && noteFor(state, question) ? "note" : "browse";
             delete ui.draft;

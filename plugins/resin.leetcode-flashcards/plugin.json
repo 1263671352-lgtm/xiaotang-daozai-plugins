@@ -3,7 +3,7 @@
   "name": "力扣速记卡",
   "titleAccent": "速记卡",
   "author": "Resin",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
