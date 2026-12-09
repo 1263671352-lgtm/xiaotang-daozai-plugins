@@ -76,7 +76,16 @@ const SAMPLE_JSON = JSON.stringify({
         }
     ]
 }, null, 2);
-const COMPACT_SAMPLE_JSON = "{\"category\":\"回溯\",\"number\":79,\"slug\":\"word-search\",\"title\":\"单词搜索\",\"description\":\"在 m×n 网格中按相邻路径拼出 word\",\"constraints\":\"1<=m,n<=6\",\"example\":\"board=[...],word='ABCCED'->true\"}";
+const COMPACT_SAMPLE_JSON = "{\"category\":\"二分查找\",\"number\":69,\"slug\":\"sqrtx\",\"title\":\"x 的平方根\",\"description\":\"非负整数 x，求算术平方根的整数部分\",\"input\":\"非负整数 x\",\"output\":\"平方根整数部分\",\"constraints\":\"0<=x<=2^31-1\",\"example\":\"x=8 -> 2\"}";
+
+function sanitizeMultiline(raw, max = 200) {
+    if (typeof raw !== "string" || !raw) return "";
+    const normalized = raw.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+    return [...normalized]
+        .filter(ch => ch === "\n" || (ch >= " " && ch !== "\x7f" && !(ch >= "\x80" && ch <= "\x9f")))
+        .slice(0, max)
+        .join("");
+}
 // 全面适配岛仔宿主的主题语义色（$card / $track / $text / $muted / $dim / $accent）。
 const COLOR = {
     panel: "$card",
@@ -390,6 +399,7 @@ function init(input) {
             returnMode: ui.returnMode,
             addStep: Number.isInteger(ui.addStep) ? ui.addStep : 0,
             addDraft: ui.addDraft ?? {},
+            importDraft: typeof ui.importDraft === "string" ? sanitizeMultiline(ui.importDraft) : "",
             editingSlug: ui.editingSlug ?? null,
             confirmDelete: ui.confirmDelete ?? null,
             draft: ui.draft
@@ -1162,7 +1172,7 @@ function addBody(nodes, state, form, alert) {
 function importBody(nodes, state, form = {}, alert = "") {
     formHeader(nodes, "JSON 导入", "粘贴 JSON（≤200 字符），解析后加入自选题");
     addImportTabs(nodes, "import");
-    const val = form.f2 ?? state.ui.importDraft ?? "";
+    const val = sanitizeMultiline(form.f2 ?? state.ui.importDraft ?? "");
     nodes.push(label("JSON", 24, 114, {size: 10.5, weight: 650, fill: THEME.custom.accent}));
     nodes.push({rect: [88, 96, 275, 84], r: 6, fill: COLOR.line, stroke: THEME.custom.border, width: 1});
     if (alert) nodes.push(label(alert, 24, 198, {size: 9.5, fill: COLOR.error, max_width: 339}));
@@ -1584,12 +1594,15 @@ function action(input) {
     } else if (id === "add" || id === "import") {
         if (!["add", "import", "import-example"].includes(ui.mode)) {
             Object.assign(ui, {returnTab: ui.tab, returnSlug: ui.slug, addStep: 0, addDraft: {}, importDraft: "", editingSlug: null});
+        } else if (ui.mode === "import") {
+            ui.importDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
+        } else if (ui.mode === "add") {
+            captureStepForm(state, form);
         }
-        const fromExample = ui.mode === "import-example" && id === "import";
         ui.mode = id;
-        if (fromExample) return render(state, {f2: ui.importDraft ?? ""});
+        return render(state, {});
     } else if (id === "import-example" && ui.mode === "import") {
-        ui.importDraft = form.f2 ?? ui.importDraft ?? "";
+        ui.importDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
         ui.mode = "import-example";
     } else if (id === "edit-custom" && ui.tab === "custom" && question) {
         Object.assign(ui, {
@@ -1628,7 +1641,9 @@ function action(input) {
         ui.addStep = Math.max(0, ui.addStep - 1);
         return render(state, {});
     } else if ((id === "confirm-import" || id === "next-step") && ui.mode === "import") {
-        const rawText = (form.f2 ?? "").trim();
+        const rawDraft = sanitizeMultiline(form.f2 ?? ui.importDraft ?? "");
+        ui.importDraft = rawDraft;
+        const rawText = rawDraft.trim();
         const info = parseImportSource({status: "ready", text: rawText.startsWith("[") || rawText.includes("\"questions\"") ? rawText : "[" + rawText + "]"}, [...state.bundled, ...state.custom]);
         if (info.status !== "ready" || info.ready.length === 0) {
             const msg = info.status === "invalid_json"
@@ -1636,7 +1651,7 @@ function action(input) {
                 : info.duplicates > 0
                     ? "这道题已在题库中（Hot 100 或自选题已存在）。"
                     : "未解析到有效新题目（需含 title 和 description）。";
-            return render(state, form, msg);
+            return render(state, {f2: rawDraft}, msg);
         }
         state.custom = [...state.custom, ...info.ready];
         state.customTopics = customTopicsFor(state.custom);

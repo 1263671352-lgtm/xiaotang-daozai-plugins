@@ -55,7 +55,7 @@
 在「JSON 导入」框内可直接粘贴紧凑单题 JSON（去掉多余空格）：
 
 ```json
-{"category":"回溯","number":79,"slug":"word-search","title":"单词搜索","description":"在 m×n 网格中按上下左右相邻路径拼出单词 word","constraints":"1<=m,n<=6","example":"board=[...],word='ABCCED'->true"}
+{"category":"二分查找","number":69,"slug":"sqrtx","title":"x 的平方根","description":"非负整数 x，求算术平方根的整数部分","input":"非负整数 x","output":"平方根整数部分","constraints":"0<=x<=2^31-1","example":"x=8 -> 2"}
 ```
 
 ## 来源与范围
