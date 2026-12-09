@@ -1,8 +1,8 @@
 /**
  * 今日油价 · 岛仔插件
  * 全国 31 省 92/95/98/0# 最高零售限价、历次调价窗口的真实价格曲线、
- * 全国比价排行、下一轮调价窗口与机构测算区间。
- * 数据源：今日油价查询（当前价）、金投网（机构测算）、东方财富（分省调价历史）。
+ * 全国比价排行、下一轮调价窗口与媒体测算区间。
+ * 数据源：今日油价查询（当前价）、金投网（媒体测算）、东方财富（分省调价历史）。
  */
 
 const DAY = 86400000;
@@ -30,6 +30,12 @@ const COLORS = {
     up: "#E5484D",
     down: "#1F9D63",
     warn: "#D97706"
+};
+// 对比页三条线的固定色：92# 沿用强调橙，95# 用蓝，98# 用金，色相拉开便于区分
+const SERIES_COLORS = {
+    "92": "#E4572E",
+    "95": "#5B8DEF",
+    "98": "#E0B84C"
 };
 
 // 2026 年剩余窗口取自已公布的调价日历，2027 年按十个工作日推算。
@@ -122,7 +128,7 @@ function parsePriceTable(html) {
 
 /** 从金投网首页标题解析「油价预计上调 75 元/吨」 */
 /**
- * 从金投网页面取机构测算。
+ * 从金投网页面取媒体测算。
  * 标题括号里的日期是文章发布日，用它判断这条测算属于哪一轮：
  * 只认「本轮窗口当天」到「窗口前 12 天」之间的条目。
  * 更早的属于上一轮，更晚的属于下一轮，宁可显示待更新，也不能把别轮的幅度安到本轮。
@@ -214,27 +220,6 @@ function parseHistory(raw) {
     return Object.keys(result).length ? result : null;
 }
 
-/** 合并两页历史：接口一页 500 条只够十七轮，第二页补齐更早的窗口 */
-function mergeHistory(first, second) {
-    if (!first) return second || null;
-    if (!second) return first;
-    const merged = {};
-    for (const city of Object.keys(first)) merged[city] = first[city].slice();
-    for (const city of Object.keys(second)) {
-        if (!merged[city]) {
-            merged[city] = second[city].slice();
-            continue;
-        }
-        const seen = {};
-        merged[city].forEach(row => { seen[row.date] = true; });
-        second[city].forEach(row => {
-            if (!seen[row.date]) merged[city].push(row);
-        });
-        merged[city].sort((left, right) => left.date < right.date ? -1 : 1);
-    }
-    return merged;
-}
-
 /**
  * 把某省历史整理成当前油品的价格序列，价格一律取来源原始值，不做整体平移。
  * 历史表没有 98# 字段，98# 由 compute 按 95# 的本轮生效价推算，这里不处理。
@@ -319,6 +304,49 @@ function resolveRound(series, today, price, options) {
 
     // 报价不足以证明有新变化：历史末条就是现行价，涨跌取它相对前一轮的幅度
     return { series: series, delta: prev ? last.price - prev.price : null, price: last.price, chosen: "history", historyDate: last.date };
+}
+
+/**
+ * 某省某一油品在当前时点的曲线、主价与涨跌。
+ * 98# 没有历史字段，用 95# 曲线整体平移估算；其余油品直接取历史生效价。
+ */
+function resolveGrade(rowsOfRegion, today, currentRow, gradeKey, options) {
+    const notFuture = series => series.filter(point => point.date <= today);
+    if (gradeKey === "98") {
+        const base95 = rowsOfRegion ? notFuture(buildSeries(rowsOfRegion, "95")) : [];
+        if (base95.length >= 3 && currentRow && currentRow.p95 > 0 && currentRow.p98 > 0) {
+            const round95 = resolveRound(base95, today, currentRow.p95, options);
+            const shift = currentRow.p98 - currentRow.p95;
+            return {
+                full: round95.series.map(point => ({
+                    date: point.date,
+                    price: Math.round((point.price + shift) * 100) / 100,
+                    live: point.live
+                })),
+                price: Math.round(((round95.price > 0 ? round95.price : currentRow.p95) + shift) * 100) / 100,
+                delta: round95.delta,
+                chosen: round95.chosen,
+                historyDate: round95.historyDate
+            };
+        }
+        return {
+            full: [],
+            price: currentRow ? currentRow.p98 : null,
+            delta: null,
+            chosen: "live",
+            historyDate: ""
+        };
+    }
+    const base = rowsOfRegion ? notFuture(buildSeries(rowsOfRegion, gradeKey)) : [];
+    const live = currentRow ? currentRow[GRADES[gradeKey].field] : null;
+    const round = resolveRound(base, today, live, options);
+    return {
+        full: round.series,
+        price: round.price > 0 ? round.price : live,
+        delta: round.delta,
+        chosen: round.chosen,
+        historyDate: round.historyDate
+    };
 }
 
 /** 历史已给出本轮生效价时，主价格也要跟着它走，否则会出现「价格 8.20、涨跌 +0.40」的矛盾 */
@@ -459,12 +487,9 @@ function compute(input) {
         : null;
 
     const historyText = sources.history && sources.history.status === "ready" ? String(sources.history.text || "") : "";
-    const historyMoreText = sources.history2 && sources.history2.status === "ready" ? String(sources.history2.text || "") : "";
-    // 两页历史各解析一次，再按省合并去重；第二页缺失时只用第一页，行为不变
-    const history = historyText || historyMoreText
-        ? mergeHistory(
-            historyText ? memo("history", historyText, () => parseHistory(historyText)) : null,
-            historyMoreText ? memo("history2", historyMoreText, () => parseHistory(historyMoreText)) : null)
+    // 单页 500 条约 16 轮，覆盖「近半年」足够；来源起点不足时页脚标出真实日期
+    const history = historyText
+        ? memo("history", historyText, () => parseHistory(historyText))
         : null;
 
     const rows = parsed ? parsed.rows : [];
@@ -493,46 +518,15 @@ function compute(input) {
     const days = window ? Math.round((Date.parse(window.date) - Date.parse(today)) / DAY) : null;
 
     const rowsOfRegion = history && history[region] ? history[region] : null;
-    // 生效日晚于今天的行属于来源异常或提前发布，不能当成已经发生的调价画进曲线
-    const notFuture = series => series.filter(point => point.date <= today);
-    let full = [];
-    let delta = null;
-    let price = livePrice;
     const roundOptions = { pending: days === 0, priceDate: priceDate };
     // 主价选用哪个源、显示时间跟哪个源走：历史当选用生效日，报价当选用采集时刻。
     // 这样 observed_at / expires_at 不会被「被舍弃的旧报价时间」带着跑，导致历史价误判过期。
-    let chosen = "live";
-    let historyDate = "";
-
-    if (gradeKey === "98") {
-        // 历史表没有 98# 字段，只能按「与 95# 同幅调整」估算：
-        // 某个历史点的 98 价 = 98 现价 + (该轮 95 价 − 当前 95 报价)。
-        // 当前 95 报价若已被历史源判定为上一轮，整条曲线要跟着平移，
-        // 否则会出现「价格 10.04、较上轮涨 0.40」这种自相矛盾的组合。
-        const base95 = rowsOfRegion ? notFuture(buildSeries(rowsOfRegion, "95")) : [];
-        if (base95.length >= 3 && currentRow && currentRow.p95 > 0 && currentRow.p98 > 0) {
-            const round95 = resolveRound(base95, today, currentRow.p95, roundOptions);
-            delta = round95.delta;
-            chosen = round95.chosen;
-            historyDate = round95.historyDate;
-            const shift = currentRow.p98 - currentRow.p95;
-            full = round95.series.map(point => ({
-                date: point.date,
-                price: Math.round((point.price + shift) * 100) / 100,
-                live: point.live
-            }));
-            price = Math.round(((round95.price > 0 ? round95.price : currentRow.p95) + shift) * 100) / 100;
-        }
-    } else {
-        // 涨跌只跟按生效日期确认过的上一轮比；历史已给本轮生效价时，主价格也跟着历史走
-        full = rowsOfRegion ? notFuture(buildSeries(rowsOfRegion, gradeKey)) : [];
-        const round = resolveRound(full, today, livePrice, roundOptions);
-        full = round.series;
-        delta = round.delta;
-        chosen = round.chosen;
-        historyDate = round.historyDate;
-        if (round.price > 0) price = round.price;
-    }
+    const resolved = resolveGrade(rowsOfRegion, today, currentRow, gradeKey, roundOptions);
+    const full = resolved.full;
+    const delta = resolved.delta;
+    const price = resolved.price > 0 ? resolved.price : livePrice;
+    const chosen = resolved.chosen;
+    const historyDate = resolved.historyDate;
 
     // 「当前价格的确认时间」与「调价生效日」分开算：
     // - 报价当选（新价）：确认时间 = 报价采集时刻，48h 新鲜度从这起算；
@@ -557,6 +551,24 @@ function compute(input) {
     const range = RANGES.some(item => item.key === legacy) ? legacy : "6m";
     const series = sliceSeries(full, range, today);
     const cumulative = series.length >= 2 ? series[series.length - 1].price - series[0].price : null;
+
+    // 对比页一次算齐 92# / 95# / 98#：各自沿用同一套轮次判定，
+    // 98# 仍按 95# 同幅调整估算，避免对比页和首页出现两套价格口径
+    const compare = ["92", "95", "98"].map(key => {
+        const item = resolveGrade(rowsOfRegion, today, currentRow, key, roundOptions);
+        return {
+            key: key,
+            label: GRADES[key].label,
+            price: item.price > 0 ? item.price : null,
+            delta: item.delta,
+            full: item.full,
+            series: sliceSeries(item.full, range, today),
+            estimated: key === "98"
+        };
+    });
+
+    // 旧版本没有 compare，非法值一律回首页，避免导航状态卡死
+    const view = storage.view === "all" ? "all" : storage.view === "compare" ? "compare" : "home";
 
     const tank = Math.max(20, Math.min(200, Number(settings.tank) || 50));
     const liter = forecast && forecast.amount ? forecastLiter(forecast.amount, grade.diesel) : null;
@@ -589,13 +601,14 @@ function compute(input) {
         liter: liter,
         tankCost: tankCost,
         risk: riskOf(forecast),
-        view: storage.view === "all" ? "all" : "home",
+        compare: compare,
+        view: view,
         storage: {
             baseRegion: baseRegion,
             baseGrade: baseGrade,
             pickRegion: region,
             pickGrade: gradeKey,
-            view: storage.view === "all" ? "all" : "home",
+            view: view,
             range: range,
             rank: stats ? stats.rank : 0
         }
@@ -771,13 +784,18 @@ function historyChart(nodes, series, top, height) {
     // 横轴：刻度直接标在真实数据点（调价窗口日）的位置上，日期与逐点 hover 的 label
     // 严格一致，不再用均匀时间步长凑出「10/12」这种实际没有调价的假刻度，避免「x 轴标 10/12、
     // hover 却识别到 10/30」的错位。首末点强制保留，中间点太挤就让位（近半年点密时宁可稀一点）。
+    dateTicks(nodes, series.map(point => point.date), date => xAt(Date.parse(date)), bottom);
+}
+
+/** 横轴日期刻度：首末锚定，中间按实际间距自动避让；首页与对比页共用 */
+function dateTicks(nodes, dates, xOf, bottom) {
     const placed = [];
-    for (let index = 0; index < series.length; index++) {
-        const label = monthDay(series[index].date);
+    for (let index = 0; index < dates.length; index++) {
+        const label = monthDay(dates[index]);
         const boxWidth = textWidth(label, 8);
-        const x = coords[index][0];
+        const x = xOf(dates[index]);
         const first = index === 0;
-        const last = index === series.length - 1;
+        const last = index === dates.length - 1;
         const x0 = first ? x : (last ? x - boxWidth : x - boxWidth / 2);
         const anchor = first ? "left" : (last ? "right" : "center");
         if (first || last) {
@@ -818,23 +836,45 @@ function homeCanvas(state) {
         // 地区无效时退化为「排名 ›」，仍可点进全国榜
         const rankLabel = (state.region ? state.region + " " : "排名 ") + "›";
         const rankWidth = Math.ceil(textWidth(rankLabel, 9.5)) + 20;
+        // 右上角从右往左依次排：地区排名 › / 重置 / 对比，
+        // 对比入口层级与排名一致，重置仍是更小更淡的临时操作
+        const rankX = EDGE - rankWidth;
+        let tailX = rankX - 8;
+        let resetX = null;
+        if (state.pickedRegion && state.baseRegion) {
+            const resetWidth = Math.ceil(textWidth("重置", 9)) + 16;
+            resetX = tailX - resetWidth;
+            tailX = resetX - 8;
+        }
+        const compareWidth = Math.ceil(textWidth("对比", 9.5)) + 18;
+        const compareX = tailX - compareWidth;
         nodes.push({
-            rect: [EDGE - rankWidth, 1, rankWidth, 24],
+            rect: [compareX, 1, compareWidth, 24],
+            r: 12,
+            fill: "#00000000",
+            hover: { fill: "$card", hint: "对比 92# / 95# / 98# 价格" },
+            animate: EASE,
+            hit: { action: "view-compare" }
+        });
+        nodes.push(text("对比", compareX + compareWidth / 2, 17, 9.5, {
+            align: "center", fill: "$muted"
+        }));
+        nodes.push({
+            rect: [rankX, 1, rankWidth, 24],
             r: 12,
             fill: "#00000000",
             hover: { fill: "$card", hint: "查看全国 " + g.label + " 排名" },
             animate: EASE,
             hit: { action: "view-all" }
         });
-        nodes.push(text(rankLabel, EDGE - rankWidth / 2, 17, 9.5, {
+        nodes.push(text(rankLabel, rankX + rankWidth / 2, 17, 9.5, {
             align: "center", fill: "$muted"
         }));
         // 从排名页点进来的省份只是临时查看：出现文字「重置」，点一下回到默认地区；
         // 层级低于排名入口（字号更小、颜色更淡），只有真的被切走后才显示
-        if (state.pickedRegion && state.baseRegion) {
+        if (resetX !== null) {
             const resetLabel = "重置";
             const resetWidth = Math.ceil(textWidth(resetLabel, 9)) + 16;
-            const resetX = EDGE - rankWidth - 8 - resetWidth;
             nodes.push({
                 rect: [resetX, 1, resetWidth, 24],
                 r: 12,
@@ -941,7 +981,9 @@ function homeCanvas(state) {
         nodes.push(text("调价窗口待更新", PAD, 122, 11, { fill: "$muted" }));
     }
 
-    rangeTabs(nodes, state.range, EDGE - 108, 104, 108, 22);
+    // 时间筛选与油品分段同宽（152），三个中文档位各留出足够内边距，
+    // 不再为了给倒计时让位而压到 36px/档
+    rangeTabs(nodes, state.range, EDGE - 152, 102, 152, 24);
 
     // 价格曲线
     if (hasChart) {
@@ -962,7 +1004,7 @@ function homeCanvas(state) {
         nodes.push({ line: [PAD, 226, EDGE, 226], stroke: "$track", width: 1 });
     }
 
-    // 机构测算
+    // 媒体测算：金投网只是媒体汇总，不是官方口径，界面上始终带「媒体测算」前缀
     const forecastY = hasChart ? 286 : 246;
     const footerY = hasChart ? 310 : 270;
     const f = state.forecast;
@@ -972,6 +1014,8 @@ function homeCanvas(state) {
         const highText = state.liter.high.toFixed(2);
         const rangeText = lowText === highText ? lowText : lowText + "–" + highText;
         let cursor = PAD;
+        nodes.push(text("媒体测算", cursor, forecastY, 8.5, { fill: "$dim" }));
+        cursor += textWidth("媒体测算", 8.5) + 5;
         nodes.push(text("预计" + f.direction, cursor, forecastY, 10, { fill: color }));
         cursor += textWidth("预计" + f.direction, 10) + 6;
         nodes.push(text(rangeText, cursor, forecastY, 15, { weight: 800, fill: color, max_width: 120 }));
@@ -991,12 +1035,16 @@ function homeCanvas(state) {
         }
     } else if (f) {
         const color = f.direction === "上调" ? COLORS.up : f.direction === "下调" ? COLORS.down : "$muted";
-        nodes.push(text("预计" + f.direction, PAD, forecastY, 13, { weight: 800, fill: color }));
+        let cursor = PAD;
+        nodes.push(text("媒体测算", cursor, forecastY, 8.5, { fill: "$dim" }));
+        cursor += textWidth("媒体测算", 8.5) + 5;
+        nodes.push(text("预计" + f.direction, cursor, forecastY, 13, { weight: 800, fill: color }));
+        cursor += textWidth("预计" + f.direction, 13) + 6;
         if (f.direction !== "搁浅") {
-            nodes.push(text("幅度待公布", PAD + 74, forecastY, 9.5, { fill: "$dim" }));
+            nodes.push(text("幅度待公布", cursor, forecastY, 9.5, { fill: "$dim" }));
         }
     } else {
-        nodes.push(text("机构测算待更新", PAD, forecastY, 10.5, { fill: "$muted" }));
+        nodes.push(text("媒体测算待更新", PAD, forecastY, 10.5, { fill: "$muted" }));
     }
 
     nodes.push(text(state.updatedAt ? "更新 " + (state.priceFromHistory ? state.updatedAt.slice(5, 10) : state.updatedAt.slice(5, 16)) : "等待更新", PAD, footerY, 8.5, { fill: "$dim" }));
@@ -1023,6 +1071,176 @@ function rangeSpan(state) {
     const span = head + " · " + money(Math.min.apply(null, prices)) + "–" + money(Math.max.apply(null, prices));
     // 98# 历史是按 95# 同步调价推算的，页脚必须点明
     return state.gradeKey === "98" ? span + " 元/升 · 98#估算" : span + " 元/升";
+}
+
+/** 对比页的三条价格线：同一时间轴、同一纵轴，颜色与图例固定 */
+function compareChart(nodes, entries, top, height) {
+    const left = PAD;
+    const right = EDGE - 30;
+    const width = right - left;
+    const bottom = top + height;
+    const points = [];
+    for (const entry of entries) {
+        for (const point of entry.series) points.push(point);
+    }
+    if (points.length < 2) {
+        nodes.push(text("历史记录不足，暂时画不出走势", 195, top + 44, 10.5, {
+            align: "center", fill: "$muted"
+        }));
+        return;
+    }
+
+    const prices = points.map(point => point.price);
+    const bounds = niceBounds(Math.min.apply(null, prices), Math.max.apply(null, prices));
+    const low = bounds.low;
+    const high = bounds.high;
+    const y = price => top + (high - price) / (high - low) * height;
+
+    // 三档调价窗口日期基本一致，取并集后按真实日期定位，缺点的线不会错位
+    const dates = [];
+    const seen = {};
+    for (const point of points) {
+        if (!seen[point.date]) {
+            seen[point.date] = true;
+            dates.push(point.date);
+        }
+    }
+    dates.sort();
+    const t0 = Date.parse(dates[0]);
+    const t1 = Date.parse(dates[dates.length - 1]);
+    const span = Math.max(1, t1 - t0);
+    const xAt = t => left + (t - t0) / span * width;
+
+    const axisTicks = [];
+    for (let value = low; value <= high + 0.001; value += bounds.step) axisTicks.push(Number(value.toFixed(2)));
+    for (let index = 0; index < axisTicks.length; index++) {
+        const axisY = y(axisTicks[index]);
+        const edgeTick = index === 0 || index === axisTicks.length - 1;
+        nodes.push({
+            line: [left, axisY, right, axisY],
+            stroke: "$track",
+            width: 1,
+            dash: edgeTick ? undefined : [3, 4]
+        });
+        nodes.push(text(axisTicks[index].toFixed(2), EDGE, axisY + 3, 8, {
+            align: "right", fill: "$dim"
+        }));
+    }
+
+    for (const entry of entries) {
+        if (entry.series.length < 2) continue;
+        const coords = entry.series.map(point => [xAt(Date.parse(point.date)), y(point.price)]);
+        nodes.push({
+            id: "compare-" + entry.key,
+            points: coords,
+            width: 2,
+            cap: "round",
+            stroke: SERIES_COLORS[entry.key],
+            animate: { ms: 300, ease: "spring" },
+            tips: entry.series.map((point, index) => ({
+                x: coords[index][0],
+                label: monthDay(point.date),
+                value: money(point.price)
+            }))
+        });
+        const head = coords[coords.length - 1];
+        nodes.push({ circle: [head[0], head[1], 2.6], fill: SERIES_COLORS[entry.key] });
+    }
+
+    dateTicks(nodes, dates, date => xAt(Date.parse(date)), bottom);
+}
+
+/**
+ * 多油品对比：92# / 95# / 98# 的当前价、较上轮涨跌、较 92# 价差，
+ * 下方用同一根时间轴看三条历史曲线。0# 柴油量纲和用途不同，留在首页单看。
+ */
+function compareCanvas(state) {
+    const nodes = [];
+    const entries = state.compare || [];
+    const available = entries.filter(entry => entry.price > 0);
+
+    nodes.push(text("油品对比", PAD, 17, 13, { weight: 700, fill: "$text" }));
+    nodes.push({
+        id: "compare-back",
+        rect: [EDGE - 52, 0, 52, 22],
+        r: 11,
+        fill: "$card",
+        hover: { fill: "$track" },
+        animate: EASE,
+        hit: { action: "view-home" }
+    });
+    nodes.push(text("‹ 返回", EDGE - 26, 14.5, 10, {
+        align: "center", fill: "$muted", max_width: 44
+    }));
+    nodes.push(text("当前价 · 全国 31 省", PAD, 46, 9, { fill: "$dim" }));
+    rangeTabs(nodes, state.range, EDGE - 152, 30, 152, 24);
+
+    if (!available.length) {
+        nodes.push(
+            text("暂未取到油价数据", 195, 150, 13, { align: "center", fill: "$muted" }),
+            text("在插件详情里允许读取油价数据源后重试", 195, 172, 9.5, {
+                align: "center", fill: "$dim", max_width: 330
+            })
+        );
+        return { height: 220, nodes: nodes };
+    }
+
+    // 当前价卡片：三行分别是油品、当前价、较上轮、较 92# 价差
+    block(nodes, PAD, 64, WIDTH, 92, { fill: "$card", r: 10 });
+    const base = available.find(entry => entry.key === "92") || null;
+    entries.forEach((entry, index) => {
+        const baseline = 84 + index * 28;
+        const color = SERIES_COLORS[entry.key];
+        nodes.push({ circle: [25, baseline - 4, 3.4], fill: color });
+        nodes.push(text(entry.label, 34, baseline, 11.5, {
+            weight: 700, fill: "$text"
+        }));
+        nodes.push(text(entry.price > 0 ? money(entry.price) : "暂无", 140, baseline, 13.5, {
+            align: "right", weight: 700,
+            fill: entry.price > 0 ? "$text" : "$dim"
+        }));
+
+        if (entry.delta !== null && Math.abs(entry.delta) >= 0.005) {
+            const rising = entry.delta > 0;
+            nodes.push(text((rising ? "↑ " : "↓ ") + Math.abs(entry.delta).toFixed(2), 152, baseline, 9.5, {
+                weight: 700, fill: rising ? COLORS.up : COLORS.down
+            }));
+        }
+
+        let spread = "—";
+        let spreadColor = "$dim";
+        if (entry.key === "92" && entry.price > 0) {
+            spread = "基准";
+        } else if (base && entry.price > 0) {
+            const diff = entry.price - base.price;
+            spread = "较92# " + (diff >= 0 ? "+" : "-") + Math.abs(diff).toFixed(2);
+            spreadColor = "$muted";
+        }
+        if (entry.estimated && entry.price > 0) spread += " · 估算";
+        nodes.push(text(spread, EDGE - 10, baseline, 9, {
+            align: "right", fill: spreadColor, max_width: 130
+        }));
+
+        if (index < entries.length - 1) {
+            nodes.push({ line: [24, baseline + 8, EDGE - 10, baseline + 8], stroke: "$track", width: 1 });
+        }
+    });
+
+    // 图例：颜色与上方圆点、下方折线一一对应
+    entries.forEach((entry, index) => {
+        const left = PAD + index * 62;
+        nodes.push({ circle: [left + 3, 168, 3.2], fill: SERIES_COLORS[entry.key] });
+        nodes.push(text(entry.label, left + 11, 172, 9, { fill: "$muted" }));
+    });
+
+    compareChart(nodes, entries, 182, 92);
+    nodes.push({ line: [PAD, 298, EDGE, 298], stroke: "$track", width: 1 });
+
+    nodes.push(text(state.updatedAt ? "更新 " + (state.priceFromHistory ? state.updatedAt.slice(5, 10) : state.updatedAt.slice(5, 16)) : "等待更新",
+        PAD, 312, 8.5, { fill: "$dim" }));
+    nodes.push(text("全国最高零售限价", EDGE, 312, 8.5, { align: "right", fill: "$dim" }));
+
+    return { height: 324, nodes: nodes };
 }
 
 /**
@@ -1064,12 +1282,18 @@ function allCanvas(state) {
         { key: "98", label: "98#" },
         { key: "0", label: "0#" }
     ], state.gradeKey, PAD, 30, 152, 24, "grade");
-    // 无关的操作提示一律不上页面：设置地区无效时如实说明，而不是报一个错位名次
-    nodes.push(text(state.regionInvalid || !state.stats.rank
-        ? "默认地区无效"
-        : "第 " + state.stats.rank + " / " + state.stats.total + " 名", EDGE, 45, 9, {
-        align: "right", fill: "$dim", max_width: 120
-    }));
+    // 无关的操作提示一律不上页面：设置地区无效时如实说明，而不是报一个错位名次；
+    // 数据还没到时留空，由下方空态说明，避免误报「地区无效」
+    const rankLine = state.stats
+        ? (state.regionInvalid || !state.stats.rank
+            ? "默认地区无效"
+            : "第 " + state.stats.rank + " / " + state.stats.total + " 名")
+        : "";
+    if (rankLine) {
+        nodes.push(text(rankLine, EDGE, 45, 9, {
+            align: "right", fill: "$dim", max_width: 120
+        }));
+    }
     nodes.push({ line: [PAD, 59, EDGE, 59], stroke: "$track", width: 1 });
 
     const minValue = state.stats.min.value;
@@ -1175,7 +1399,7 @@ function refresh(input) {
             : price > 0
                 ? state.region + " " + state.grade.label + " " + money(price) + " 元/升" +
                   (state.delta !== null && Math.abs(state.delta) >= 0.005 ? "，较上轮" + (state.delta > 0 ? "涨 " : "降 ") + Math.abs(state.delta).toFixed(2) + estimate : "") +
-                  (state.liter ? "；下轮预计" + f.direction + " " + state.liter.low.toFixed(2) + "–" + state.liter.high.toFixed(2) + " 元/升" : "")
+                  (state.liter ? "；媒体测算下轮预计" + f.direction + " " + state.liter.low.toFixed(2) + "–" + state.liter.high.toFixed(2) + " 元/升" : "")
                 : state.region + " 暂无 " + state.grade.label + " 报价";
 
     const stamp = state.updatedAt ? Date.parse(state.updatedAt.replace(" ", "T") + "+08:00") : NaN;
@@ -1192,17 +1416,23 @@ function refresh(input) {
                 : "暂无"
         })),
         note: "各省价格为最高零售限价，实际以加油站挂牌为准。历史曲线取自历次调价窗口生效后的省级价格，98# 按与 95# 同步调整估算。" +
-              "机构测算基于 10 个工作日原油均价变化，幅度低于 50 元/吨将搁浅；国际油价高于 130 或低于 40 美元时触发天花板/地板价，最终以发改委公告为准。",
+              "媒体测算取自金投网公开报道，基于 10 个工作日原油均价变化，幅度低于 50 元/吨将搁浅；国际油价高于 130 或低于 40 美元时触发天花板/地板价，最终以发改委公告为准。",
         observed_at: stampSeconds === null ? undefined : stampSeconds,
         expires_at: stampSeconds === null ? undefined : stampSeconds + 2 * 86400
     } : {
         state: "offline",
         label: "油价",
         summary: "请授权油价数据源",
-        note: "在「设置 → 插件 → 已安装 → 授权数据源」允许读取全国油价表、机构测算与调价历史。"
+        note: "在「设置 → 插件 → 已安装 → 授权数据源」允许读取全国油价表、媒体测算与调价历史。"
     };
 
-    const canvas = state.view === "all" && state.stats ? allCanvas(state) : homeCanvas(state);
+    // 先切视图再判断数据：数据没到也进对应的空态，否则点击看起来毫无反应，
+    // 等下次刷新数据回来又突然跳页，像是状态丢了
+    const canvas = state.view === "all"
+        ? allCanvas(state)
+        : state.view === "compare"
+            ? compareCanvas(state)
+            : homeCanvas(state);
     const notice = ready && state.window && state.days === 0 ? windowNotice(state) : undefined;
 
     return {
@@ -1224,7 +1454,7 @@ function windowNotice(state) {
         id: "window-" + state.window.date,
         title: f ? "今晚 24 时油价调整（预计）" : "预计今晚 24 时有调价窗口",
         body: f && state.liter
-            ? "机构测算，预计" + f.direction + " " +
+            ? "媒体测算，预计" + f.direction + " " +
               state.liter.low.toFixed(2) + "–" + state.liter.high.toFixed(2) + " 元/升" +
               (state.gradeKey === "98" ? "（按 95# 估算）" : "") + "，顺路加油"
             : "窗口日期为预计，幅度以发改委公告为准"
@@ -1240,6 +1470,8 @@ function action(input) {
         if (GRADES[key]) storage.pickGrade = key;
     } else if (id === "view-all") {
         storage.view = "all";
+    } else if (id === "view-compare") {
+        storage.view = "compare";
     } else if (id === "view-home") {
         storage.view = "home";
     } else if (id.indexOf("range-") === 0) {

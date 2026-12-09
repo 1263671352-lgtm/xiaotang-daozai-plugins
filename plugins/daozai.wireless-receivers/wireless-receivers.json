@@ -1,8 +1,10 @@
 {
   "id": "daozai.wireless-receivers",
   "api_version": 2,
-  "version": "1.5.9",
+  "version": "1.5.11",
   "receivers": [
+    {"vid": "36A7","pid": "A860","name": "WLmouse Beast G 8K 2.4G 接收器"},
+    {"vid": "391D", "pid": "1A05", "name": "VGN 蜻蜓 3 大师版+ 2.4G 接收器", "battery_protocol": "compx"},
     {"vid": "3837", "pid": "101D", "name": "迈从 2.4G 鼠标接收器"},
     { "vid": "373B", "pid": "1155", "name": "ATK GEM 8K 2.4G 鼠标接收器" },
     {"vid": "046A", "pid": "01DB", "name": "CHERRY XTRFY MX 8.3 TKL 2.4G 键盘接收器"},

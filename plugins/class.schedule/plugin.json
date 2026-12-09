@@ -2,7 +2,7 @@
   "id": "class.schedule",
   "name": "课程表",
   "author": "jialeding1220-lgtm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -136,6 +136,21 @@
           "label": "周次",
           "type": "text",
           "default": "1-18"
+        }
+      ]
+    },
+    {
+      "key": "adjustments",
+      "type": "list",
+      "label": "临时调整",
+      "maxItems": 20,
+      "default": "[]",
+      "item": [
+        {
+          "key": "rule",
+          "label": "如 12-07 高等数学 停课",
+          "type": "text",
+          "default": "12-07 高等数学 停课"
         }
       ]
     }
