@@ -1,8 +1,8 @@
 {
   "id": "xiaogua.ai",
-  "name": "Xiaomi MiMo额度",
+  "name": "Xiaomi MiMo余额",
   "author": "W.g",
-  "version": "1.1.2",
+  "version": "1.2.1",
   "api": 1,
   "runtime": "js",
   "refreshSeconds": 600,
@@ -16,7 +16,8 @@
     "timer",
     "island.pinned",
     "status.page",
-    "status.canvas"
+    "status.canvas",
+    "action"
   ],
   "dataVersion": 1,
   "permissions": {
@@ -31,6 +32,10 @@
       {
         "key": "balance",
         "url": "https://api.xiaomimimo.com/v1/platform/balance"
+      },
+      {
+        "key": "usage",
+        "url": "https://api.xiaomimimo.com/v1/platform/usage/daily?start_date={settings.usage_start}&end_date={settings.usage_end}"
       }
     ],
     "credential": {
@@ -39,10 +44,6 @@
       "prefix": "Bearer "
     },
     "minRefreshSeconds": 60
-  },
-  "attribution": {
-    "label": "小米 MiMo",
-    "url": "https://platform.xiaomimimo.com/console"
   },
   "settings": [
     {
@@ -58,6 +59,38 @@
         {
           "value": "spendable",
           "label": "可消费余额（扣除冻结）"
+        }
+      ]
+    },
+    {
+      "key": "usage_start",
+      "label": "用量查询起始日（UTC，YYYY-MM-DD）",
+      "type": "text",
+      "default": "2026-11-23"
+    },
+    {
+      "key": "usage_end",
+      "label": "用量查询结束日（UTC，YYYY-MM-DD，最多 15 天，含首尾）",
+      "type": "text",
+      "default": "2026-12-07"
+    },
+    {
+      "key": "usage_metric",
+      "label": "柱状图指标",
+      "type": "choice",
+      "default": "cost",
+      "choices": [
+        {
+          "value": "cost",
+          "label": "消费金额"
+        },
+        {
+          "value": "tokens",
+          "label": "Token 数"
+        },
+        {
+          "value": "requests",
+          "label": "请求数"
         }
       ]
     }
