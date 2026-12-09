@@ -1,0 +1,58 @@
+{
+  "id": "xiaobai.youxi",
+  "name": "超级小游戏PRO",
+  "author": "小白",
+  "version": "3.1.2",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "settings",
+    "storage",
+    "timer",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "player",
+      "label": "玩家名字",
+      "type": "text",
+      "default": "岛仔玩家"
+    },
+    {
+      "key": "target",
+      "label": "挑战日期",
+      "type": "date",
+      "default": "2026-12-25"
+    }
+  ],
+  "refreshSeconds": 60,
+  "statusLayout": {
+    "components": [
+      { "type": "canvas" }
+    ],
+    "canvasFields": [
+      {
+        "key": "banner",
+        "rect": [230, 11, 145, 24],
+        "placeholder": "自定义标语…",
+        "action": "setbanner"
+      }
+    ],
+    "style": {
+      "accent": "#B8913F",
+      "surface": "plain"
+    }
+  },
+  "navigationIcon": {
+    "path": "M7 9H17C19 9 20 11 20 13V15C20 17 19 18 17 18H7C5 18 4 17 4 15V13C4 11 5 9 7 9Z M7 12H10 M8.5 10.5V13.5 M14 12H17 M15.5 10.5V13.5",
+    "background": "#B8913F"
+  }
+}
