@@ -1,7 +1,7 @@
 /* 数字方块 2048 —— 岛仔状态页小游戏
  *
  * 页面只用一个画布组件，占满内容区，一屏不滚动；所有信息自绘。
- * 控制：数字键 2↑ 4← 6→ 8↓ 直达（只声明 4 个键，其余留给宿主切页）
+ * 控制：数字键 8↑ 4← 6→ 2↓ 直达（只声明 4 个键，其余留给宿主切页）
  *      + 画布内方向键帽 / 功能按钮（点击），无输入框。
  *
  * SDK v1：每次调用都从头运行，需要记住的一切都放进返回的 storage。
@@ -52,12 +52,13 @@ const PALETTES = {
 };
 
 const DIR_KEYS = [
-  { id: "up", key: "2", arrow: "↑", cn: "上", col: 1, row: 0 },
+  { id: "up", key: "8", arrow: "↑", cn: "上", col: 1, row: 0 },
   { id: "left", key: "4", arrow: "←", cn: "左", col: 0, row: 1 },
   { id: "right", key: "6", arrow: "→", cn: "右", col: 2, row: 1 },
-  { id: "down", key: "8", arrow: "↓", cn: "下", col: 1, row: 2 }
+  { id: "down", key: "2", arrow: "↓", cn: "下", col: 1, row: 2 }
 ];
-const KEY_ACTION = { "2": "up", "4": "left", "6": "right", "8": "down" };
+/* 数字小键盘方位：8 上 / 2 下 / 4 左 / 6 右 */
+const KEY_ACTION = { "8": "up", "4": "left", "6": "right", "2": "down" };
 const FUN_KEYS = [
   { id: "new", label: "重开" },
   { id: "undo", label: "撤销" },
@@ -435,7 +436,7 @@ function drawActionBar(n, pal) {
 }
 
 function drawGuide(n, pal) {
-  n.push(txt("点标题旁「键盘切页」后按 2↑ 4← 6→ 8↓ 走棋",
+  n.push(txt("点标题旁「键盘切页」后按 8↑ 4← 6→ 2↓ 走棋",
     W / 2, GUIDE_Y + 4, 8, pal.label,
     { align: "center", max_width: PAD_W - 8 }));
   n.push(txt("或直接点击键帽 / 按钮 · 只占用 4 个数字键",
@@ -472,7 +473,7 @@ function output(st, input, cfg) {
   if (st.over) alertText = "无可移动方块 · 本局 " + fmt(st.score) + " 分 · 点「重开」再来一局";
   else if (st.hint_text) alertText = st.hint_text;
   else if (st.won) alertText = "目标 " + st.target + " 已达成，可以继续冲更高分";
-  else alertText = "键盘切页后按 2↑ 4← 6→ 8↓ 走棋，或点击键帽 / 按钮";
+  else alertText = "键盘切页后按 8↑ 4← 6→ 2↓ 走棋，或点击键帽 / 按钮";
   const status = {
     state: st.over ? "paused" : "running",
     label: "2048 · 第 " + st.games + " 局",
@@ -516,7 +517,7 @@ function applyAction(st, id, set, input) {
     st.hint_text = d ? "提示：建议向" + DIR_CN[d] + "合并" : "提示：当前没有可移动方向";
     st.last_event = st.hint_text;
   } else {
-    st.hint_text = "无效操作 · 按 2/4/6/8 或点击键帽";
+    st.hint_text = "无效操作 · 按数字键或点击键帽";
     st.last_event = st.hint_text;
   }
   st.last_at = nowMs(input);
