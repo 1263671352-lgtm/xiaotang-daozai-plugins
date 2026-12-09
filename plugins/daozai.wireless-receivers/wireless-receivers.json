@@ -1,8 +1,10 @@
 {
   "id": "daozai.wireless-receivers",
   "api_version": 2,
-  "version": "1.5.12",
+  "version": "1.5.13",
   "receivers": [
+    {"vid": "362D", "pid": "D108", "name": "JD M5 2.4G USB Receiver (362D:D108)"},
+    {"vid": "24AE", "pid": "1870", "name": "Rapoo MT760L 2.4G USB Receiver"},
     {"vid": "1532", "pid": "00D7", "name": "Razer Basilisk V3 Pro 35K 2.4G 接收器"},
     {"vid": "373B", "pid": "124F", "name": "ATK L0 8K 2.4G 鼠标接收器"},
     {"vid": "248A", "pid": "5B2F", "name": "2.4G 鼠标接收器 (248A:5B2F)"},
