@@ -1,0 +1,45 @@
+{
+  "id": "xingle.month-notes",
+  "name": "月历小记",
+  "titleAccent": "小记",
+  "author": "xingle",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "navigationIcon": {
+    "path": "M5.5 5.5H18.5V19H5.5Z M5.5 9.5H18.5 M9 3.5V7.5 M15 3.5V7.5 M8.5 13H10.5 M13.5 13H15.5 M8.5 16H10.5",
+    "background": "#C2703D"
+  },
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "action",
+    "storage",
+    "settings",
+    "timer",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "refreshSeconds": 60,
+  "settings": [
+    {
+      "key": "pin",
+      "label": "岛上显示本月标记数",
+      "type": "switch",
+      "default": "false"
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      { "type": "canvas" }
+    ],
+    "canvasFields": [
+      { "key": "note", "rect": [16, 300, 238, 28], "placeholder": "写点什么…", "action": "save" }
+    ],
+    "style": { "accent": "#C2703D", "surface": "plain", "density": "compact" }
+  }
+}
