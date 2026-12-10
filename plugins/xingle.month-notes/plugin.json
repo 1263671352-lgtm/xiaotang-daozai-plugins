@@ -38,7 +38,7 @@
       { "type": "canvas" }
     ],
     "canvasFields": [
-      { "key": "note", "rect": [16, 300, 238, 28], "placeholder": "写点什么…", "action": "save" }
+      { "key": "note", "rect": [16, 300, 170, 28], "placeholder": "写点什么…", "action": "save" }
     ],
     "style": { "accent": "#C2703D", "surface": "plain", "density": "compact" }
   }

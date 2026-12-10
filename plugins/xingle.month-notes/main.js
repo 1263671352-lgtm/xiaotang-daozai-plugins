@@ -228,6 +228,8 @@ function buildCanvas(state) {
   nodes.push({ text: "‹", at: [LEFT + 13, 25], size: 17, align: "center", fill: "$text" });
   nodes.push({ rect: [347, 8, 26, 24], r: 6, fill: "$track", hit: { action: "next" } });
   nodes.push({ text: "›", at: [360, 25], size: 17, align: "center", fill: "$text" });
+  nodes.push({ rect: [80, 8, 44, 24], r: 6, fill: "$track", hit: { action: "today" } });
+  nodes.push({ text: "今天", at: [102, 25], size: 12, align: "center", fill: "$text" });
   nodes.push({ text: monthLabel(state.firstIdx), at: [193.5, 26], size: 14, weight: 700, align: "center", fill: "$text" });
 
   // 星期表头
@@ -280,11 +282,14 @@ function buildCanvas(state) {
     text: state.viewMonth + " 月已标记 " + state.monthCount + " 天 · " + shortDate(state.selected),
     at: [LEFT, 292], size: 11, fill: "$muted"
   });
-  nodes.push({ rect: [LEFT, 300, 238, 28], r: 6, fill: "$bg", stroke: "$track", width: 1 });
-  nodes.push({ rect: [262, 300, 47, 28], r: 6, fill: "$accent", hit: { action: "save" } });
-  nodes.push({ text: "记下", at: [285.5, 319], size: 12, align: "center", fill: "$bg" });
-  nodes.push({ rect: [315, 300, 56, 28], r: 6, fill: "$track", hit: { action: "toggle" } });
-  nodes.push({ text: "标记", at: [343, 319], size: 12, align: "center", fill: "$text" });
+  var markedNow = isMarked(entryAt(state.entries, state.selected));
+  nodes.push({ rect: [LEFT, 300, 150, 28], r: 6, fill: "$bg", stroke: "$track", width: 1 });
+  nodes.push({ rect: [170, 300, 66, 28], r: 6, fill: "$accent", hit: { action: "save" } });
+  nodes.push({ text: "记下", at: [203, 319], size: 12, align: "center", fill: "$bg" });
+  nodes.push({ rect: [240, 300, 66, 28], r: 6, fill: "$track", hit: { action: "toggle" } });
+  nodes.push({ text: markedNow ? "取消" : "标记", at: [273, 319], size: 12, align: "center", fill: "$text" });
+  nodes.push({ rect: [310, 300, 66, 28], r: 6, fill: "$track", hit: { action: "delete" } });
+  nodes.push({ text: "删除", at: [343, 319], size: 12, align: "center", fill: "$text" });
 
   return { height: CANVAS_H, nodes: nodes };
 }
