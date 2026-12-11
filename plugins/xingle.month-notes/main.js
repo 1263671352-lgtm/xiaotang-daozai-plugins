@@ -16,6 +16,7 @@ var EMOJI_COLORS = ["#EBC253", "#EF9A4F", "#A07CD4", "#D9A441", "#E26663", "#639
 var EMOJI_NAMES = ["开心", "微笑", "疲惫", "墨镜", "爱心", "点赞", "踩", "心碎"];
 var MAX_NOTE = 200;
 var MAX_ENTRIES = 400;
+var MAX_STORAGE_BYTES = 256 * 1024;
 
 function toInt(value, fallback) {
   var n = Number(value);
@@ -89,6 +90,19 @@ function cleanText(value) {
   if (typeof value !== "string") return "";
   return Array.from(value.replace(/[\x00-\x1f\x7f]/g, "").trim()).slice(0, MAX_NOTE).join("");
 }
+// 计算字符串的 UTF-8 字节数，用于写入前核对宿主 256 KiB 私有存储上限
+function utf8Bytes(text) {
+  var bytes = 0;
+  var chars = Array.from(text);
+  for (var i = 0; i < chars.length; i++) {
+    var cp = chars[i].codePointAt(0);
+    if (cp < 0x80) bytes += 1;
+    else if (cp < 0x800) bytes += 2;
+    else if (cp < 0x10000) bytes += 3;
+    else bytes += 4;
+  }
+  return bytes;
+}
 function cleanEntries(raw) {
   var out = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
@@ -154,6 +168,11 @@ function compute(input) {
 
   var problem = "";
   var savedNote = "";
+  // 写入前快照：容量不足时回滚到操作前的记录，保证不静默裁掉已有数据
+  var entriesBefore = {};
+  for (var bk in entries) {
+    if (Object.prototype.hasOwnProperty.call(entries, bk)) entriesBefore[bk] = entries[bk];
+  }
 
   if (id === "prev" || id === "next") {
     var moved = shiftMonth(viewYear, viewMonth, id === "prev" ? -1 : 1);
@@ -229,6 +248,29 @@ function compute(input) {
     }
   }
 
+  // 容量核对：用最终要落盘的数据同时核对条数与 UTF-8 字节数；写不下时回滚并明确提示，
+  // 保留原有记录与当前输入，绝不静默裁掉数据。
+  var capacityMsg = "";
+  var writesEntries = id === "save" || id === "toggle" || id === "delete" || /^emoji_\d+$/.test(id);
+  if (writesEntries) {
+    var entryCount = 0;
+    for (var ck in entries) {
+      if (Object.prototype.hasOwnProperty.call(entries, ck)) entryCount++;
+    }
+    var finalPayload = { view: dayKey(firstIdx), selected: dayKey(selected), entries: entries };
+    var finalBytes = utf8Bytes(JSON.stringify(finalPayload));
+    if (entryCount > MAX_ENTRIES) {
+      capacityMsg = "容量已满（最多 " + MAX_ENTRIES + " 天），请先删除旧记录再保存";
+    } else if (finalBytes > MAX_STORAGE_BYTES) {
+      capacityMsg = "存储空间已满，请缩短备注或删除部分记录后再保存";
+    }
+    if (capacityMsg) {
+      entries = entriesBefore;
+      problem = capacityMsg;
+      savedNote = "";
+    }
+  }
+
   var monthCount = 0;
   for (var ekey in entries) {
     if (!Object.prototype.hasOwnProperty.call(entries, ekey)) continue;
@@ -237,7 +279,7 @@ function compute(input) {
   }
   var selectedEntry = entryAt(entries, selected);
   var note = selectedEntry ? selectedEntry.n : "";
-  var editValue = id === "save" && savedNote ? savedNote : note;
+  var editValue = capacityMsg ? (id === "save" ? cleanText(form.note) : note) : (id === "save" && savedNote ? savedNote : note);
 
   return {
     viewYear: viewYear, viewMonth: viewMonth, firstIdx: firstIdx, span: span,
