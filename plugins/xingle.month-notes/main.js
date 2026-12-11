@@ -7,10 +7,13 @@ var WEEK = ["一", "二", "三", "四", "五", "六", "日"];
 var LEFT = 16;
 var CELL_W = 49;
 var CELL_GAP = 2;
-var ROW_H = 34;
+var ROW_H = 30;
 var ROW_GAP = 2;
 var GRID_TOP = 62;
-var CANVAS_H = 340;
+var CANVAS_H = 360;
+var EMOJIS = ["😀", "😊", "😩", "😎", "♥", "👍", "👎", "💔"];
+var EMOJI_COLORS = ["#EBC253", "#EF9A4F", "#A07CD4", "#D9A441", "#E26663", "#6398E5", "#E8A94A", "#E05263"];
+var EMOJI_NAMES = ["开心", "微笑", "疲惫", "墨镜", "爱心", "点赞", "踩", "心碎"];
 var MAX_NOTE = 200;
 var MAX_ENTRIES = 400;
 
@@ -103,8 +106,10 @@ function cleanEntries(raw) {
     if (!item || typeof item !== "object") continue;
     var note = cleanText(item.n);
     var mark = item.m === true || item.m === 1;
-    if (!note && !mark) continue;
-    out[idx] = { n: note, m: mark };
+    var emoji = -1;
+    if (typeof item.e === "number" && item.e >= 0 && item.e < EMOJIS.length && Math.floor(item.e) === item.e) emoji = item.e;
+    if (!note && !mark && emoji < 0) continue;
+    out[idx] = { n: note, m: mark, e: emoji };
   }
   var keys = Object.keys(out).map(function (k) { return toInt(k, 0); }).sort(function (a, b) { return b - a; });
   if (keys.length > MAX_ENTRIES) keys = keys.slice(0, MAX_ENTRIES);
@@ -169,11 +174,12 @@ function compute(input) {
     var text = cleanText(form.note);
     var key = String(selected);
     var old = entryAt(entries, selected);
+    var oldEmoji = old ? old.e : -1;
     if (text) {
-      entries[key] = { n: text, m: true };
+      entries[key] = { n: text, m: true, e: oldEmoji };
       savedNote = text;
-    } else if (old && old.m) {
-      entries[key] = { n: "", m: true };
+    } else if (old && (old.m || oldEmoji >= 0)) {
+      entries[key] = { n: "", m: old.m === true || old.m === 1, e: oldEmoji };
     } else if (old) {
       delete entries[key];
     } else {
@@ -181,22 +187,44 @@ function compute(input) {
     }
   } else if (id === "toggle") {
     var current = entryAt(entries, selected);
+    var curEmoji = current ? current.e : -1;
     if (current && current.m) {
-      if (current.n) entries[String(selected)] = { n: current.n, m: false };
+      if (current.n || curEmoji >= 0) entries[String(selected)] = { n: current.n, m: false, e: curEmoji };
       else delete entries[String(selected)];
     } else {
-      entries[String(selected)] = { n: current ? current.n : "", m: true };
+      entries[String(selected)] = { n: current ? current.n : "", m: true, e: curEmoji };
     }
   } else if (id === "delete") {
     if (entryAt(entries, selected)) delete entries[String(selected)];
     else problem = "这天没有记录";
   } else {
-    var dayMatch = /^day_(\d{1,6})$/.exec(id);
-    if (dayMatch) {
-      var picked = toInt(dayMatch[1], -1);
-      var dayDate = civilFromDays(picked);
-      if (picked >= 0 && picked >= firstIdx && picked < firstIdx + span && dayDate.y === viewYear && dayDate.m === viewMonth) {
-        selected = picked;
+    var emojiMatch = /^emoji_(\d+)$/.exec(id);
+    if (emojiMatch) {
+      var emojiIndex = toInt(emojiMatch[1], -1);
+      if (emojiIndex >= 0 && emojiIndex < EMOJIS.length) {
+        var currentEmoji = entryAt(entries, selected);
+        var sameEmoji = currentEmoji && currentEmoji.e === emojiIndex;
+        if (sameEmoji) {
+          // 再次点同一表情：只清图标，保留原有备注与正常标记；若全空则整条删除
+          var remainNote = currentEmoji.n || "";
+          var remainMark = currentEmoji.m === true || currentEmoji.m === 1;
+          if (remainNote || remainMark) entries[String(selected)] = { n: remainNote, m: remainMark, e: -1 };
+          else delete entries[String(selected)];
+          problem = "已取消表情";
+        } else {
+          // 贴到当前选中日期左上角：只加表情，不改变备注与正常标记
+          var baseMark = currentEmoji && (currentEmoji.m === true || currentEmoji.m === 1);
+          entries[String(selected)] = { n: currentEmoji ? currentEmoji.n : "", m: !!baseMark, e: emojiIndex };
+        }
+      }
+    } else {
+      var dayMatch = /^day_(\d{1,6})$/.exec(id);
+      if (dayMatch) {
+        var picked = toInt(dayMatch[1], -1);
+        var dayDate = civilFromDays(picked);
+        if (picked >= 0 && picked >= firstIdx && picked < firstIdx + span && dayDate.y === viewYear && dayDate.m === viewMonth) {
+          selected = picked;
+        }
       }
     }
   }
@@ -205,7 +233,7 @@ function compute(input) {
   for (var ekey in entries) {
     if (!Object.prototype.hasOwnProperty.call(entries, ekey)) continue;
     var idx = toInt(ekey, -1);
-    if (idx >= firstIdx && idx < firstIdx + span) monthCount++;
+    if (idx >= firstIdx && idx < firstIdx + span && isMarked(entries[ekey])) monthCount++;
   }
   var selectedEntry = entryAt(entries, selected);
   var note = selectedEntry ? selectedEntry.n : "";
@@ -228,9 +256,9 @@ function buildCanvas(state) {
   nodes.push({ text: "‹", at: [LEFT + 13, 25], size: 17, align: "center", fill: "$text" });
   nodes.push({ rect: [347, 8, 26, 24], r: 6, fill: "$track", hit: { action: "next" } });
   nodes.push({ text: "›", at: [360, 25], size: 17, align: "center", fill: "$text" });
-  nodes.push({ rect: [80, 8, 44, 24], r: 6, fill: "$track", hit: { action: "today" } });
-  nodes.push({ text: "今天", at: [102, 25], size: 12, align: "center", fill: "$text" });
   nodes.push({ text: monthLabel(state.firstIdx), at: [193.5, 26], size: 14, weight: 700, align: "center", fill: "$text" });
+  nodes.push({ rect: [268, 8, 44, 24], r: 6, fill: "$track", hit: { action: "today" } });
+  nodes.push({ text: "今天", at: [290, 25], size: 12, align: "center", fill: "$text" });
 
   // 星期表头
   for (var w = 0; w < 7; w++) {
@@ -261,7 +289,24 @@ function buildCanvas(state) {
       cell.stroke = "$accent";
       cell.width = 1;
     }
+    // 悬浮预览：悬停日期格显示当天小事，最多 40 字（SDK 限制）
+    var hovered = entryAt(state.entries, idx);
+    if (hovered && hovered.n) {
+      cell.hover = { hint: shortDate(idx) + "：" + Array.from(hovered.n).slice(0, 34).join("") };
+    } else if (hovered && hovered.m) {
+      cell.hover = { hint: shortDate(idx) + "：已标记" };
+    }
     nodes.push(cell);
+    // 表情贴在日期格左上角：保留当天备注，自动标为已标记
+    if (hovered && hovered.e >= 0 && hovered.e < EMOJIS.length) {
+      nodes.push({
+        text: EMOJIS[hovered.e],
+        at: [x + 12, y + 14],
+        size: 13,
+        align: "center",
+        fill: EMOJI_COLORS[hovered.e]
+      });
+    }
     nodes.push({
       text: String(d),
       at: [x + CELL_W / 2, y + 22],
@@ -277,19 +322,39 @@ function buildCanvas(state) {
     }
   }
 
+  // 快捷表情行：放在日历底部与输入框之间的正中，行数变化也不会挤到统计区
+  var rowCount = Math.ceil((offset + state.span) / 7);
+  var gridBottom = GRID_TOP + rowCount * (ROW_H + ROW_GAP) - ROW_GAP;
+  var inputTop = 308;
+  var emojiTop = Math.round((gridBottom + inputTop) / 2 - 15);
+  if (emojiTop > 258) emojiTop = 258;
+  var emojiW = 44;
+  var emojiGap = 0;
+  var emojiStart = LEFT;
+  for (var ei = 0; ei < EMOJIS.length; ei++) {
+    var ex = emojiStart + ei * (emojiW + emojiGap);
+    nodes.push({ rect: [ex, emojiTop, emojiW, 30], r: 6, fill: "$track", hit: { action: "emoji_" + ei } });
+    nodes.push({ text: EMOJIS[ei], at: [ex + emojiW / 2, emojiTop + 13], size: 15, align: "center", fill: EMOJI_COLORS[ei] });
+    nodes.push({ text: EMOJI_NAMES[ei], at: [ex + emojiW / 2, emojiTop + 27], size: 10, align: "center", fill: "$muted" });
+  }
+
   // 备注区
   nodes.push({
-    text: state.viewMonth + " 月已标记 " + state.monthCount + " 天 · " + shortDate(state.selected),
-    at: [LEFT, 292], size: 11, fill: "$muted"
+    text: state.viewMonth + " 月已标记 " + state.monthCount + " 天",
+    at: [LEFT, 301], size: 12, fill: "#D6A183"
+  });
+  nodes.push({
+    text: shortDate(state.selected),
+    at: [371, 301], size: 12, weight: 700, align: "right", fill: "$accent"
   });
   var markedNow = isMarked(entryAt(state.entries, state.selected));
-  nodes.push({ rect: [LEFT, 300, 150, 28], r: 6, fill: "$bg", stroke: "$track", width: 1 });
-  nodes.push({ rect: [170, 300, 66, 28], r: 6, fill: "$accent", hit: { action: "save" } });
-  nodes.push({ text: "记下", at: [203, 319], size: 12, align: "center", fill: "$bg" });
-  nodes.push({ rect: [240, 300, 66, 28], r: 6, fill: "$track", hit: { action: "toggle" } });
-  nodes.push({ text: markedNow ? "取消" : "标记", at: [273, 319], size: 12, align: "center", fill: "$text" });
-  nodes.push({ rect: [310, 300, 66, 28], r: 6, fill: "$track", hit: { action: "delete" } });
-  nodes.push({ text: "删除", at: [343, 319], size: 12, align: "center", fill: "$text" });
+  nodes.push({ rect: [LEFT, 308, 180, 36], r: 7, fill: "$bg", stroke: "$track", width: 1 });
+  nodes.push({ rect: [200, 308, 56, 36], r: 7, fill: "$accent", hit: { action: "save" } });
+  nodes.push({ text: "记下", at: [228, 331], size: 12, align: "center", fill: "$bg" });
+  nodes.push({ rect: [260, 308, 56, 36], r: 7, fill: "$track", hit: { action: "toggle" } });
+  nodes.push({ text: markedNow ? "取消" : "标记", at: [288, 331], size: 12, align: "center", fill: "$text" });
+  nodes.push({ rect: [320, 308, 56, 36], r: 7, fill: "$track", hit: { action: "delete" } });
+  nodes.push({ text: "删除", at: [348, 331], size: 12, align: "center", fill: "$text" });
 
   return { height: CANVAS_H, nodes: nodes };
 }
@@ -319,9 +384,8 @@ function refresh(input) {
         entries: state.entries
       }
     };
-    if (String(state.settings.pin) === "true") {
-      out.pinned = { text: "月历", value: state.monthCount + " 天", icon: "calendar" };
-    }
+    var pinned = buildPinned(state);
+    if (pinned) out.pinned = pinned;
     return out;
   } catch (error) {
     return {
@@ -329,6 +393,31 @@ function refresh(input) {
       storage: {}
     };
   }
+}
+
+function buildPinned(state) {
+  var settings = state.settings || {};
+  var wantCount = String(settings.pin) === "true";
+  var wantNote = String(settings.pin_note) === "true";
+  var wantEmoji = String(settings.pin_emoji) === "true";
+  if (!wantCount && !wantNote && !wantEmoji) return null;
+
+  var todayEntry = entryAt(state.entries, state.nowIdx);
+  var pieces = [];
+  if (wantEmoji && todayEntry && todayEntry.e >= 0 && todayEntry.e < EMOJIS.length) {
+    pieces.push(EMOJIS[todayEntry.e]);
+  }
+  if (wantNote && todayEntry && todayEntry.n) {
+    pieces.push(todayEntry.n);
+  }
+  if (wantCount) {
+    pieces.push("本月 " + state.monthCount + " 天");
+  }
+  var value = pieces.join(" ");
+  var chars = Array.from(value);
+  if (chars.length > 24) value = chars.slice(0, 23).join("") + "…";
+  if (!value) value = "今天暂无记录";
+  return { text: "月历", value: value, icon: "calendar" };
 }
 
 function action(input) {

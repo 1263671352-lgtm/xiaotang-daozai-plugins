@@ -31,6 +31,18 @@
       "label": "岛上显示本月标记数",
       "type": "switch",
       "default": "false"
+    },
+    {
+      "key": "pin_note",
+      "label": "在岛上显示当天标记内容",
+      "type": "switch",
+      "default": "false"
+    },
+    {
+      "key": "pin_emoji",
+      "label": "在岛上显示当天标记表情",
+      "type": "switch",
+      "default": "false"
     }
   ],
   "statusLayout": {
@@ -38,7 +50,7 @@
       { "type": "canvas" }
     ],
     "canvasFields": [
-      { "key": "note", "rect": [16, 300, 170, 28], "placeholder": "写点什么…", "action": "save" }
+      { "key": "note", "rect": [16, 308, 180, 36], "placeholder": "写点什么…", "action": "save" }
     ],
     "style": { "accent": "#C2703D", "surface": "plain", "density": "compact" }
   }
