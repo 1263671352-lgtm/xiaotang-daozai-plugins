@@ -134,8 +134,9 @@ function cleanEntries(raw) {
 function entryAt(entries, idx) {
   return entries[String(idx)] || null;
 }
+// 已标记只看手动标记位 m：备注 n 与表情 e 是独立状态，不能让按钮/统计把「记下」当成「标记」
 function isMarked(entry) {
-  return !!entry && (!!entry.n || entry.m);
+  return !!entry && entry.m === true;
 }
 function todayIndex(input) {
   var fromToday = parseDay(input.today);
@@ -168,6 +169,9 @@ function compute(input) {
 
   var problem = "";
   var savedNote = "";
+  // 卡片关闭标志：点关闭入口后收起，跨次保留；换日期/切月/记下时自动重新展开
+  var cardClosed = saved.card_closed === "1" || saved.card_closed === true;
+  if (id === "close_card") cardClosed = true;
   // 写入前快照：容量不足时回滚到操作前的记录，保证不静默裁掉已有数据
   var entriesBefore = {};
   for (var bk in entries) {
@@ -195,7 +199,8 @@ function compute(input) {
     var old = entryAt(entries, selected);
     var oldEmoji = old ? old.e : -1;
     if (text) {
-      entries[key] = { n: text, m: true, e: oldEmoji };
+      // 记下只写备注，保留原有标记状态，避免与手动标记混淆
+      entries[key] = { n: text, m: old ? (old.m === true || old.m === 1) : false, e: oldEmoji };
       savedNote = text;
     } else if (old && (old.m || oldEmoji >= 0)) {
       entries[key] = { n: "", m: old.m === true || old.m === 1, e: oldEmoji };
@@ -242,11 +247,15 @@ function compute(input) {
         var picked = toInt(dayMatch[1], -1);
         var dayDate = civilFromDays(picked);
         if (picked >= 0 && picked >= firstIdx && picked < firstIdx + span && dayDate.y === viewYear && dayDate.m === viewMonth) {
-          selected = picked;
+          if (picked === selected) cardClosed = !cardClosed; // 再点当前日期：开/关切换（收起后可再次点开）
+          else { selected = picked; cardClosed = false; }    // 换一天：重新展开
         }
       }
     }
   }
+
+  // 切月 / 回今天 / 记下新内容时恢复卡片的常显状态
+  if (id === "prev" || id === "next" || id === "today" || id === "save") cardClosed = false;
 
   // 容量核对：用最终要落盘的数据同时核对条数与 UTF-8 字节数；写不下时回滚并明确提示，
   // 保留原有记录与当前输入，绝不静默裁掉数据。
@@ -257,7 +266,7 @@ function compute(input) {
     for (var ck in entries) {
       if (Object.prototype.hasOwnProperty.call(entries, ck)) entryCount++;
     }
-    var finalPayload = { view: dayKey(firstIdx), selected: dayKey(selected), entries: entries };
+    var finalPayload = { view: dayKey(firstIdx), selected: dayKey(selected), entries: entries, card_closed: cardClosed ? "1" : "0" };
     var finalBytes = utf8Bytes(JSON.stringify(finalPayload));
     if (entryCount > MAX_ENTRIES) {
       capacityMsg = "容量已满（最多 " + MAX_ENTRIES + " 天），请先删除旧记录再保存";
@@ -285,8 +294,20 @@ function compute(input) {
     viewYear: viewYear, viewMonth: viewMonth, firstIdx: firstIdx, span: span,
     selected: selected, entries: entries, monthCount: monthCount,
     note: note, editValue: editValue, problem: problem,
-    nowIdx: nowIdx, settings: settings, actionId: id
+    nowIdx: nowIdx, settings: settings, actionId: id,
+    showCard: !!note && !cardClosed, cardClosed: cardClosed
   };
+}
+
+// 悬浮提示只给短状态（已标记 / 表情名），与「已标记」一样鼠标移过去直接显示。
+// 已记下的日期不在上方重复内容，完整备注交给下方浮出的卡片。
+function hoverHint(entry) {
+  if (!entry || entry.n) return null;
+  var bits = [];
+  if (entry.m === true) bits.push("已标记");
+  if (entry.e >= 0 && entry.e < EMOJIS.length) bits.push(EMOJI_NAMES[entry.e]);
+  if (!bits.length) return null;
+  return { hint: bits.join("·") };
 }
 
 function buildCanvas(state) {
@@ -331,15 +352,12 @@ function buildCanvas(state) {
       cell.stroke = "$accent";
       cell.width = 1;
     }
-    // 悬浮预览：悬停日期格显示当天小事，最多 40 字（SDK 限制）
+    // 悬浮提示：已标记 / 表情名直接显示；已记下的日期不显示上方文字
     var hovered = entryAt(state.entries, idx);
-    if (hovered && hovered.n) {
-      cell.hover = { hint: shortDate(idx) + "：" + Array.from(hovered.n).slice(0, 34).join("") };
-    } else if (hovered && hovered.m) {
-      cell.hover = { hint: shortDate(idx) + "：已标记" };
-    }
+    var hint = hoverHint(hovered);
+    if (hint) cell.hover = hint;
     nodes.push(cell);
-    // 表情贴在日期格左上角：保留当天备注，自动标为已标记
+    // 表情贴在日期格左上角：只加表情，保留当天备注与原有标记状态
     if (hovered && hovered.e >= 0 && hovered.e < EMOJIS.length) {
       nodes.push({
         text: EMOJIS[hovered.e],
@@ -356,9 +374,16 @@ function buildCanvas(state) {
       align: "center",
       fill: chosen ? "$bg" : marked ? "$accent" : "$text"
     });
-    if (marked) {
+    // 两个标记点：记下的小事放左下角，手动标记放右下角，互不混淆
+    if (hovered && hovered.n) {
       nodes.push({
-        circle: [x + CELL_W / 2 - 4, y + 27, 2],
+        circle: [x + 12, y + 27, 2],
+        fill: chosen ? "$bg" : "$accent"
+      });
+    }
+    if (hovered && hovered.m) {
+      nodes.push({
+        circle: [x + CELL_W - 12, y + 27, 2],
         fill: chosen ? "$bg" : "$accent"
       });
     }
@@ -398,6 +423,42 @@ function buildCanvas(state) {
   nodes.push({ rect: [320, 308, 56, 36], r: 7, fill: "$track", hit: { action: "delete" } });
   nodes.push({ text: "删除", at: [348, 331], size: 12, align: "center", fill: "$text" });
 
+  // 当天小事卡片：已记下时直接在日历上浮出，多行展示超出单行输入框的内容，不用点击日期
+  // 右上角「× 收起」可关闭；再点当前日期则开/关切换，收起后仍能点开。正文不设 hit，点按可穿透到日期格
+  // 正文完整画进带 clip 的纵向滚动分组，卡片内可滚动查看全文，不再截断加省略号
+  if (state.showCard) {
+    var pvEntry = entryAt(state.entries, state.selected);
+    var pvChars = pvEntry ? Array.from(pvEntry.n || "") : [];
+    var pvBits = [];
+    if (pvEntry && pvEntry.m === true) pvBits.push("已标记");
+    if (pvEntry && pvEntry.e >= 0 && pvEntry.e < EMOJIS.length) pvBits.push(EMOJI_NAMES[pvEntry.e]);
+    if (pvChars.length) pvBits.push("共 " + pvChars.length + " 字");
+
+    nodes.push({ rect: [16, 140, 355, 148], r: 10, fill: "$card", shadow: "lg" });
+    nodes.push({ text: shortDate(state.selected) + " · 当天小事", at: [32, 166], size: 13, weight: 700, fill: "$text" });
+    nodes.push({ rect: [310, 146, 55, 24], r: 6, fill: "$track", hit: { action: "close_card" } });
+    nodes.push({ text: "× 收起", at: [337.5, 162], size: 11, align: "center", fill: "$muted" });
+
+    var pvClip = [32, 196, 323, 84];
+    var pvLineH = 20;
+    var pvLines = [];
+    var pvRest = pvChars.slice();
+    while (pvRest.length) {
+      pvLines.push(pvRest.slice(0, 26).join(""));
+      pvRest = pvRest.slice(26);
+    }
+    var pvContentH = pvLines.length * pvLineH + 12;
+    var pvScrollable = pvContentH > pvClip[3];
+    nodes.push({ text: pvBits.join(" · "), at: [32, 185], size: 11, fill: "#D6A183" });
+    var pvBody = [];
+    for (var pli = 0; pli < pvLines.length; pli++) {
+      pvBody.push({ text: pvLines[pli], at: [32, 208 + pli * pvLineH], size: 12, fill: "$text", max_width: 323 });
+    }
+    var pvGroup = { id: "note-card-body-" + state.selected, group: pvBody, clip: pvClip };
+    if (pvScrollable) pvGroup.scroll = { axis: "y", content: pvContentH };
+    nodes.push(pvGroup);
+  }
+
   return { height: CANVAS_H, nodes: nodes };
 }
 
@@ -409,7 +470,7 @@ function refresh(input) {
     var status = {
       state: "idle",
       label: "月历小记",
-      summary: state.problem || (state.note ? state.note : "本月已标记 " + state.monthCount + " 天"),
+      summary: state.problem || ("本月已标记 " + state.monthCount + " 天"),
       fields: [noteField],
       actions: [
         { id: "save", label: "记下" },
@@ -423,7 +484,8 @@ function refresh(input) {
       storage: {
         view: dayKey(state.firstIdx),
         selected: dayKey(state.selected),
-        entries: state.entries
+        entries: state.entries,
+        card_closed: state.cardClosed ? "1" : "0"
       }
     };
     var pinned = buildPinned(state);
