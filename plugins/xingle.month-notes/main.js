@@ -288,6 +288,7 @@ function compute(input) {
   }
   var selectedEntry = entryAt(entries, selected);
   var note = selectedEntry ? selectedEntry.n : "";
+  var selectedEmoji = !!selectedEntry && selectedEntry.e >= 0 && selectedEntry.e < EMOJIS.length;
   var editValue = capacityMsg ? (id === "save" ? cleanText(form.note) : note) : (id === "save" && savedNote ? savedNote : note);
 
   return {
@@ -295,17 +296,22 @@ function compute(input) {
     selected: selected, entries: entries, monthCount: monthCount,
     note: note, editValue: editValue, problem: problem,
     nowIdx: nowIdx, settings: settings, actionId: id,
-    showCard: !!note && !cardClosed, cardClosed: cardClosed
+    // 只贴表情（无备注）的日期也要弹卡片：悬停气泡会把表情名截成「微…」，由卡片完整承载
+    showCard: (!!note || selectedEmoji || !!(selectedEntry && selectedEntry.m === true)) && !cardClosed,
+    cardClosed: cardClosed
   };
 }
 
 // 悬浮提示只给短状态（已标记 / 表情名），与「已标记」一样鼠标移过去直接显示。
 // 已记下的日期不在上方重复内容，完整备注交给下方浮出的卡片。
+// 宿主提示气泡按文本长度估宽：两字表情名会被截成「微…」，只有表情时补足到四字即可完整显示。
 function hoverHint(entry) {
   if (!entry || entry.n) return null;
   var bits = [];
   if (entry.m === true) bits.push("已标记");
-  if (entry.e >= 0 && entry.e < EMOJIS.length) bits.push(EMOJI_NAMES[entry.e]);
+  if (entry.e >= 0 && entry.e < EMOJIS.length) {
+    bits.push(bits.length ? EMOJI_NAMES[entry.e] : "今日 " + EMOJI_NAMES[entry.e]);
+  }
   if (!bits.length) return null;
   return { hint: bits.join("·") };
 }
@@ -358,11 +364,12 @@ function buildCanvas(state) {
     if (hint) cell.hover = hint;
     nodes.push(cell);
     // 表情贴在日期格左上角：只加表情，保留当天备注与原有标记状态
+    // 上移并略缩小，避开日期数字与格底，避免单色 emoji 字形被裁成半个圆
     if (hovered && hovered.e >= 0 && hovered.e < EMOJIS.length) {
       nodes.push({
         text: EMOJIS[hovered.e],
-        at: [x + 12, y + 14],
-        size: 13,
+        at: [x + 12, y + 11],
+        size: 12,
         align: "center",
         fill: EMOJI_COLORS[hovered.e]
       });
@@ -423,7 +430,8 @@ function buildCanvas(state) {
   nodes.push({ rect: [320, 308, 56, 36], r: 7, fill: "$track", hit: { action: "delete" } });
   nodes.push({ text: "删除", at: [348, 331], size: 12, align: "center", fill: "$text" });
 
-  // 当天小事卡片：已记下时直接在日历上浮出，多行展示超出单行输入框的内容，不用点击日期
+  // 当天小事卡片：已记下、只贴表情或只标记时都直接在日历上浮出，不用点击日期；
+  // 悬停气泡会把表情名截成「微…」，完整状态由卡片状态行与正文承载
   // 右上角「× 收起」可关闭；再点当前日期则开/关切换，收起后仍能点开。正文不设 hit，点按可穿透到日期格
   // 正文完整画进带 clip 的纵向滚动分组，卡片内可滚动查看全文，不再截断加省略号
   if (state.showCard) {
@@ -446,6 +454,16 @@ function buildCanvas(state) {
     while (pvRest.length) {
       pvLines.push(pvRest.slice(0, 26).join(""));
       pvRest = pvRest.slice(26);
+    }
+    // 只贴表情或只标记的日期没有备注正文，补一行完整说明，避免出现空卡片
+    if (!pvLines.length) {
+      if (pvEntry && pvEntry.e >= 0 && pvEntry.e < EMOJIS.length) {
+        pvLines = ["这天贴了「" + EMOJI_NAMES[pvEntry.e] + "」表情"];
+      } else if (pvEntry && pvEntry.m === true) {
+        pvLines = ["这天已标记，还没记下小事"];
+      } else {
+        pvLines = ["暂无小事"];
+      }
     }
     var pvContentH = pvLines.length * pvLineH + 12;
     var pvScrollable = pvContentH > pvClip[3];
