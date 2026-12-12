@@ -3,8 +3,8 @@
   "name": "DeepSeek Harness 任务监控",
   "titleAccent": "监控",
   "author": "QYY",
-  "version": "1.7.2",
-  "api": 1,
+  "version": "1.7.3",
+  "api": 2,
   "runtime": "js",
   "entry": "main.js",
   "cover": "cover.png",
@@ -17,6 +17,9 @@
     "storage",
     "timer",
     "action"
+  ],
+  "data": [
+    "hints.json"
   ],
   "dataVersion": 1,
   "permissions": {
@@ -228,6 +231,21 @@
       "label": "显示速度曲线",
       "type": "switch",
       "default": "true"
+    }
+  ],
+  "settingsInfo": [
+    {
+      "title": "第一次使用",
+      "description": "本插件读取桥接包生成的 progress.json。这个文件要跑过桥接包才会出现，所以在授权之前，先完成下面三步。",
+      "source": {
+        "file": "hints.json"
+      },
+      "labelField": "step",
+      "valueFields": [
+        "where"
+      ],
+      "separator": " · ",
+      "collapsed": false
     }
   ]
 }
