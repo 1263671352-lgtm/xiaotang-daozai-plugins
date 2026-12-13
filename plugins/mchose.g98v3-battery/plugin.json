@@ -1,0 +1,43 @@
+{
+  "id": "mchose.g98v3-battery",
+  "name": "键鼠电量",
+  "author": "社区维护者",
+  "version": "1.2.5",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "island.pinned",
+    "storage",
+    "timer"
+  ],
+  "permissions": {
+    "source.read": "loopback"
+  },
+  "loopbackDefaultUrl": "http://127.0.0.1:17359/status",
+  "dataVersion": 1,
+  "settings": [],
+  "refreshSeconds": 10,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#3B82F6",
+      "density": "compact",
+      "surface": "plain",
+      "emphasis": "normal",
+      "icon": "battery"
+    }
+  },
+  "navigationIcon": {
+    "path": "M3 7H21V17H3Z M6.5 10.5V13.5 M10 10.5V13.5 M13.5 10.5V13.5",
+    "background": "#3B82F6"
+  }
+}
