@@ -294,7 +294,7 @@ function compute(input) {
   return {
     viewYear: viewYear, viewMonth: viewMonth, firstIdx: firstIdx, span: span,
     selected: selected, entries: entries, monthCount: monthCount,
-    note: note, editValue: editValue, problem: problem,
+    note: note, editValue: editValue, problem: problem, capacityProblem: capacityMsg,
     nowIdx: nowIdx, settings: settings, actionId: id,
     // 只贴表情（无备注）的日期也要弹卡片：悬停气泡会把表情名截成「微…」，由卡片完整承载
     showCard: (!!note || selectedEmoji || !!(selectedEntry && selectedEntry.m === true)) && !cardClosed,
@@ -429,6 +429,13 @@ function buildCanvas(state) {
   nodes.push({ text: markedNow ? "取消" : "标记", at: [288, 331], size: 12, align: "center", fill: "$text" });
   nodes.push({ rect: [320, 308, 56, 36], r: 7, fill: "$track", hit: { action: "delete" } });
   nodes.push({ text: "删除", at: [348, 331], size: 12, align: "center", fill: "$text" });
+  // 拒绝保存的原因直接画在输入框下方：布局只有自绘画布，status.summary 用户看不到
+  if (state.capacityProblem) {
+    nodes.push({
+      text: state.capacityProblem,
+      at: [LEFT, 356], size: 11, fill: "#E26663", max_width: 355
+    });
+  }
 
   // 当天小事卡片：已记下、只贴表情或只标记时都直接在日历上浮出，不用点击日期；
   // 悬停气泡会把表情名截成「微…」，完整状态由卡片状态行与正文承载
@@ -481,8 +488,11 @@ function buildCanvas(state) {
 }
 
 function refresh(input) {
+  var safeInput = input && typeof input === "object" ? input : {};
+  // 异常时原样返回传入的存储，避免空对象覆盖旧记录
+  var savedStorage = safeInput.storage && typeof safeInput.storage === "object" ? safeInput.storage : {};
   try {
-    var state = compute(input || {});
+    var state = compute(safeInput);
     var noteField = { key: "note", label: "当天小事", value: state.editValue, max: MAX_NOTE };
     var markedNow = isMarked(entryAt(state.entries, state.selected));
     var status = {
@@ -512,7 +522,7 @@ function refresh(input) {
   } catch (error) {
     return {
       status: { state: "idle", label: "月历小记", summary: "出错了，点一下重试" },
-      storage: {}
+      storage: savedStorage
     };
   }
 }
