@@ -3,7 +3,7 @@
   "name": "今天吃什么",
   "titleAccent": "吃什么",
   "author": "Yuki",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
   "runtime": "js",
   "refreshSeconds": 600,

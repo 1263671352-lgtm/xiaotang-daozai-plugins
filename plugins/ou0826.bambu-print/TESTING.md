@@ -3,7 +3,7 @@
 ## 环境
 
 - 岛仔 v0.6.71（Windows x64，含 `sdk-js`）
-- 数据源：拓竹打印监控 **v1.0.1**（内置只读状态桥 `/status`，`source.read: "loopback"`）
+- 数据源：拓竹打印监控 **v1.0.1**（清单用 `loopbackDefaultUrl` 预填回环地址，需岛仔 v0.6.75+）（内置只读状态桥 `/status`，`source.read: "loopback"`）
 - 打印机：A1 mini（本机经云端连接）
 - 授权地址：`http://127.0.0.1:39778/status`
 
@@ -87,3 +87,7 @@ Get-ChildItem .\fixtures\*.json | ForEach-Object {
 
 - 静态校验：通过（9/9，退出码 0）
 - 渲染：由宿主 `shoot_feature` 导出三种来源状态截图（见投稿说明）
+
+> 1.0.2 起清单声明 `"loopbackDefaultUrl":"http://127.0.0.1:39778/status"`：
+> 岛仔 v0.6.75+ 打开授权弹窗时会自动填好这个地址，用户确认后才开始读取；
+> 已在 0.6.75 便携版上跑过 `--plugin-test` 与 13 个夹具，全部通过。

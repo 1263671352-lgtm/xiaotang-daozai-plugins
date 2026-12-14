@@ -1,0 +1,27 @@
+{
+  "id": "daozai.christmas-desktop",
+  "name": "圣诞桌面",
+  "author": "小唐",
+  "version": "1.2.5",
+  "api": 2,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": ["status.page", "settings", "appearance.christmas"],
+  "permissions": {},
+  "dataVersion": 1,
+  "settings": [
+    {"key": "desktop-snow", "label": "桌面落雪", "type": "switch", "default": "true"},
+    {"key": "island-snow", "label": "岛仔积雪", "type": "switch", "default": "false"}
+  ],
+  "titleAccent": "桌面",
+  "navigationIcon": {
+    "path": "M12 7.5 L7.7 12 H9.7 L5.9 16 H8.3 L4.9 19.6 H10.4 V22 H13.6 V19.6 H19.1 L15.7 16 H18.1 L14.3 12 H16.3 Z M12 1.7 Q12.4 3.5 14 4 Q12.4 4.5 12 6.2 Q11.6 4.5 10 4 Q11.6 3.5 12 1.7 Z",
+    "background": "#22634E"
+  },
+  "statusLayout": {
+    "components": [{"type": "state"}, {"type": "metrics"}, {"type": "text"}],
+    "style": {"accent": "#72C6A0", "density": "compact"}
+  }
+}

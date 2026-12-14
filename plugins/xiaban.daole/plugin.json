@@ -1,0 +1,107 @@
+{
+  "id": "xiaban.daole",
+  "name": "下班了吗",
+  "titleAccent": "了吗",
+  "author": "min0524",
+  "version": "1.0.0",
+  "navigationIcon": {
+    "path": "M12 5.2C8.2 5.2 5.2 8.2 5.2 12C5.2 15.8 8.2 18.8 12 18.8C15.8 18.8 18.8 15.8 18.8 12C18.8 8.2 15.8 5.2 12 5.2Z M12 8.2V12.4L15.1 14",
+    "background": "#D9822B"
+  },
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "data": ["holidays.json"],
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "status.canvas",
+    "settings",
+    "storage",
+    "timer",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "settings": [
+    {
+      "key": "workdays",
+      "label": "一周哪几天算工作日（勾选的日期为上班日，其余为休息日）",
+      "type": "weekdays",
+      "default": "1,2,3,4,5"
+    },
+    {
+      "key": "title",
+      "label": "倒计时名称",
+      "type": "text",
+      "default": "下班"
+    },
+    {
+      "key": "winter_start",
+      "label": "冬令时开始日期（MM-DD）",
+      "type": "text",
+      "default": "10-01"
+    },
+    {
+      "key": "winter_work_start",
+      "label": "冬令时上午上班时间",
+      "type": "time",
+      "default": "09:00"
+    },
+    {
+      "key": "winter_lunch",
+      "label": "冬令时午休时间段（如 12:00-13:00）",
+      "type": "text",
+      "default": "12:00-13:00"
+    },
+    {
+      "key": "winter_off",
+      "label": "冬令时下午下班时间",
+      "type": "time",
+      "default": "17:30"
+    },
+    {
+      "key": "summer_start",
+      "label": "夏令时开始日期（MM-DD）",
+      "type": "text",
+      "default": "05-01"
+    },
+    {
+      "key": "summer_work_start",
+      "label": "夏令时上午上班时间",
+      "type": "time",
+      "default": "09:00"
+    },
+    {
+      "key": "summer_lunch",
+      "label": "夏令时午休时间段（如 12:00-13:30）",
+      "type": "text",
+      "default": "12:00-13:30"
+    },
+    {
+      "key": "summer_off",
+      "label": "夏令时下午下班时间",
+      "type": "time",
+      "default": "18:00"
+    },
+    {
+      "key": "use_holidays",
+      "label": "参考法定节假日（是＝按内置节假日数据跳过春节、国庆等法定假与调休；否＝只按一周勾选的工作日判定）",
+      "type": "switch",
+      "default": "true"
+    }
+  ],
+  "refreshSeconds": 60,
+  "statusLayout": {
+    "components": [
+      {
+        "type": "canvas"
+      }
+    ],
+    "style": {
+      "accent": "#D9822B",
+      "surface": "plain"
+    }
+  }
+}

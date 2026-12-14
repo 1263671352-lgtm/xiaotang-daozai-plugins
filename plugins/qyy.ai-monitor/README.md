@@ -12,111 +12,76 @@
 
 ```
 plugin.json / main.js / cover.png   插件本体（只读一个本机文件）
-server.js                           桥接器：读取 DSH 会话文件，生成 progress.json
+AgentProgress-Bridge 压缩包          桥接器：读取 DSH 会话文件，生成 progress.json
 ```
 
 岛仔的 JS 插件一次只能授权**一个**数据源，不能扫描目录，所以采集放在桥接器里。桥接器只读本机会话文件，不联网，除 `progress.json` 与日志外不写任何内容。
 
+## 安装（三步）
+
+插件本身只是显示层，任务数据要靠桥接器采集。**照着下面三步走，缺一步都只会看到「等待接入」**。
+
+**① 下载并解压桥接包**
+
+下载 Windows 桥接压缩包（约 34 MB），**完整解压**到一个固定文件夹，比如 `D:\daozai-bridge\`：
+
+https://github.com/QIYU-PLUS/xiaotang-daozai-plugins/releases/download/agent-progress-bridge-1.7.0/AgentProgress-Bridge-1.7.0-Windows-x64.zip
+
+包里已经带了 Node.js 运行时（`runtime\node.exe`），**不需要自己装 Node.js**。
+
+**② 双击 `setup-bridge.cmd`**
+
+它会：
+- 问一句是否开机自启（`Y` 开启，`N` 或直接回车不开启），选择会记住，下次不再问；
+- 启动桥接；
+- 把要授权的 `progress.json` 完整路径复制到剪贴板。
+
+**③ 回到岛仔授权**
+
+「设置 → 插件 → 已安装 → DeepSeek Harness 任务监控 → 授权数据源 → 选择并授权读取文件」，选中它给出的那个 `progress.json`（在选择文件的窗口里按 `Ctrl+V` 可直接粘贴路径）。
+
+授权完成后 60 秒内状态页就会显示出任务。
+
+> 日常操作：`stop-bridge.cmd` 停止，`setup-bridge.cmd` 再次启动，`enable-startup.cmd` / `disable-startup.cmd` 开关登录自启。移动或删除这个文件夹之前先运行 `disable-startup.cmd`。
+
 ## 桥接器
 
-需要 **Node.js 22.15 或更高版本**。会话文件是 zstd 压缩的，更低的 Node 没有 `zlib.zstdDecompressSync`，桥接器会直接报错退出并提示升级，不会静默跳过记录。
+源码单独维护，不在插件包内（集市不收 `bridge/*.js`）。
 
-源码单独维护，固定版本：
-
-https://gist.github.com/QIYU-PLUS/3ab381db78fde08515bb09d6f669bbad/ef9e41655aee4c8e1a609d7900419cdf86bfb923
-
-下载 `server.js` 到任意目录，然后：
+桥接包里的 `SOURCES.json` 给出每个文件的 SHA-256 和对应提交，可用同目录的 `SHA256SUMS.txt` 核对。`bridge/main.js` 是普通 Node 脚本，脱离打包入口也能直接运行：
 
 ```powershell
-node server.js            # 启动，每 2 秒刷新一次 progress.json
-node server.js --once     # 只采一次写文件，不起常驻进程
-node server.js --stop     # 停止
+node main.js            # 启动，每 2 秒刷新一次 progress.json
+node main.js --once     # 只采一次写文件，不起常驻进程
+node main.js --stop     # 停止
 ```
 
 `--stop` 不杀进程：它写一个 `stop.request` 文件，桥接进程在下一轮自查时自行收尾退出。因此不存在 PID 被系统回收后误停其它程序的可能。
 
-桥接器把快照写到同目录的 `progress.json`，日志写到同目录的 `bridge.log`。
-
-### 需要开机自启时
-
-岛仔的插件沙箱不能启动进程，桥接器必须由系统单独拉起。如果希望它常驻，把启动命令放进系统的启动项即可——例如在 Windows 下为下面这行建一个快捷方式，放进「启动」文件夹（`Win+R` 输入 `shell:startup`）：
-
-```powershell
-powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'C:\Program Files\nodejs\node.exe' -ArgumentList 'server.js' -WorkingDirectory '<server.js 所在目录>' -WindowStyle Hidden"
-```
-
-**注意**：两个坑，
-
-1. 不要让桥接器成为其他程序（编辑器终端、DSH 自身的 shell 等）的子进程——宿主重启时整棵进程树会被终止，桥接器跟着退出。
-2. 用 `Invoke-CimMethod Win32_Process Create` 启动虽然能脱离进程树，但会**弹出一个可见的控制台窗口**，用户误关窗口就等于停掉桥接器。
-
-两者都要避开：用 `wscript` 跑一个调用 `WScript.Shell.Run(cmd, 0, False)` 的 `.vbs`，既有独立进程、又不显示窗口。
-
-**同目录只允许一个常驻实例**。启动时会先看 `bridge.pid` 里登记的进程是否还活着、是否跑的本目录脚本；已在运行就直接退出并提示，不会覆盖 PID 文件。这样开机自启后再手动启动一次也不会留下停不掉的旧实例。
-
-这一步是可选的：不配置就每次手动运行 `node server.js`，功能完全一样。
+**同目录只允许一个常驻实例**。启动时会先看 `bridge.pid` 里登记的进程是否还活着、是否跑的本目录脚本；已在运行就直接退出并提示，不会覆盖 PID 文件。
 
 ## 快照里有什么
 
-只写展示需要的字段，不含机器名、主机名或完整项目路径：
+`progress.json` 只包含展示所需字段：
 
-| 字段 | 含义 |
-| --- | --- |
-| `title` | 任务标题 |
-| `project` | 项目目录名（不是完整路径） |
-| `model` | 模型名 |
-| `stage` / `state` | 阶段与状态 |
-| `speed` | 生成速度（t/s） |
-| `elapsed` | 本轮用时（秒） |
-| `context` | 上下文占用百分比 |
-| `tokens` | token 用量 |
-| `subagents` | 子代理列表 |
+```json
+{
+  "schema": "daozai.agent-progress/1",
+  "updatedAt": 1796706275163,
+  "tasks": [
+    {
+      "id": "deepseek:session-…", "provider": "deepseek",
+      "title": "重构登录重试逻辑", "model": "deepseek-v4.1-flash",
+      "project": "qms", "stage": "tool", "state": "running",
+      "context": 31, "tokens": {"output": 13000, "input": 8000},
+      "speed": 50.0, "elapsed": 612, "effort": "high",
+      "subagents": []
+    }
+  ]
+}
+```
 
-标题里如果混进了绝对路径，桥接器会把它压成目录名再写入。
-
-## 启用
-
-1. 安装后在「设置 → 插件 → 已安装」启用本插件。
-2. 到「设置 → 页面管理 → 状态详情」打开本插件的页面。
-3. 按上一节启动桥接器。
-4. 在插件详情的「授权数据源」点「选择并授权读取文件…」，选中 `progress.json`。
-
-## 授权方式说明
-
-岛仔的脚本插件只允许声明**一项** `source.read` 权限（`file` / `loopback` / `https` 三选一，多写会直接被拒）。本插件用 `file`：桥接器持续把快照写进 `progress.json`，岛仔每 60 秒读一次。全部数据都在本机，不联网。
-
-## 读取的字段
-
-来自 `~/.dsh/sessions/**/session.v4.jsonl.zstd`：
-
-| 字段 | 来源 |
-| --- | --- |
-| 会话 id、工作目录、委派层级、父会话 | `session` 行 |
-| 标题 | `session/title`、首条 `user/message` |
-| 模型、上下文窗口 | `request/context`、`request/header` |
-| 推理等级 | `request/header` 的 `config.reasoningEffort` |
-| token 用量、上下文占用 | `assistant/message` 的 `usage` |
-| 阶段（思考 / 执行工具 / 生成中） | `step/start`、`tool/call`、`assistant/message` |
-| 本轮起止 | `turn/start`、`turn/end` |
-| 进度百分比 | agent 主动调用的 `report_progress` |
-
-## 数据口径
-
-几个容易被误会的读数：
-
-- **上下文**：取最近一次模型调用的实际占用除以窗口大小。压缩（compaction）之后会**降下来**，不取历史峰值。
-- **耗时**：本轮从 `turn/start` 到 `turn/end` 的真实时长，**结束后冻结**，不会继续涨。
-- **速度**：DSH 每个 step 只落一条 usage，代表这次生成一共吐了多少 token，生成时长取 `step/start` → 这条消息。用这个算才是真正的生成速度。超过 2 分钟没有新 token 显示 `—`。
-- **在跑数量**：主会话与子代理分开计。父会话自身的 turn 已结束、只剩子代理在跑时，只算子代理，不重复计入父任务。
-- **进度百分比**：只有 agent 主动调用 `report_progress` 时才更新，且**按轮作废**——换一轮对话后上一轮的数字不再显示。
-
-## 子代理行
-
-父任务下方缩进显示子代理（最多 3 行 + 「另外 N 个子代理」），每行带树状连接线、状态圆点、速度与用时。子代理按会话头里的 `parentSession` 归组。
-
-## 置顶到岛上
-
-状态页右上角的图钉按钮控制常驻：点一下亮起，岛上胶囊固定显示；再点取消。状态存在 `storage.pin`，重启岛仔后保持。
+不含完整项目路径（`project` 只留末级目录名）、机器名或本机绝对路径。会话标题里若出现绝对路径，只保留末级名字，取不干净时用项目名兜底。
 
 ## 设置项
 
@@ -140,6 +105,38 @@ powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'C:\
 
 会话的真实完成度只有模型自己知道，外部读到的 `report_progress` 通常是粗糙估计，屏幕上会挂在 90+ 却还在跑。所以不画百分比，改成状态图标：**在跑转圈、等确认静止变琥珀、完成打勾、出错打叉**。
 
+## 装好了但看不到数据
+
+按出现的位置分几种情况：
+
+| 看到什么 | 说明 | 怎么办 |
+| --- | --- | --- |
+| 「等待接入」+ 三步引导 | 还没授权数据源 | 做完上面①–③ |
+| 「数据源未就绪」 | 授权了但读不到文件 | 确认路径对、文件不是空的 |
+| 「数据源暂不可用」 | `progress.json` 在，但桥接器停了 | 双击 `setup-bridge.cmd` 重新启动 |
+| 「等待第一份快照」 | 桥接器刚起来，还没写进内容 | 等 2 秒或看 `bridge.log` |
+| 「桥接器已停止刷新」 | 快照超过 3 分钟没更新 | 桥接器可能已退出，重启它 |
+
+桥接器自己的日志在同目录的 `bridge.log`，启动失败会写明原因。
+
+## 桥接包与仓库源码
+
+压缩包里不宜放 92 MB 的 `node.exe`，所以仓库的 `fixtures/` 保存桥接包的**脚本部分**（`main.js`、两个 ps1、五个 cmd、许可证），`TESTING.md` 说明如何按 `SOURCES.json` 逐字节核对，以及 `node.exe` 对应的 Node.js 官方版本、大小和 SHA-256。
+
+## 设置页的三步引导
+
+插件设置页顶部有一张只读表「第一次使用」，列出：
+
+```
+① 下载桥接包并完整解压 · 34 MB，包内已带 Node 运行时，解压到一个固定文件夹
+② 双击 setup-bridge.cmd · 自动启动桥接，并把 progress.json 的路径复制到剪贴板
+③ 回到这里点「授权数据源」 · 在选择文件的窗口按 Ctrl+V 粘贴路径，即可完成
+```
+
+数据在包内的 `hints.json`，由 `plugin.json` 的 `settingsInfo` 引用（需要 `api: 2`）。
+
+**注意**：岛仔在数据源未授权时会用占位「等待数据源授权」覆盖插件状态页，所以状态页上那段引导在授权前看不到；三步引导放在设置页，用户点「授权数据源」时正好能看到。
+
 ## 已知限制
 
 - 刷新间隔最短 60 秒（岛仔 SDK 限制），不是实时监控。
@@ -148,4 +145,4 @@ powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'C:\
 
 ## 卸载
 
-停用插件或关闭状态详情页后，岛仔立即撤下内容并停止读取。用 `node server.js --stop` 停止桥接器。
+停用插件或关闭状态详情页后，岛仔立即撤下内容并停止读取。用 `stop-bridge.cmd` 停止桥接器；要让桥接器不再随登录启动，先运行 `disable-startup.cmd`。

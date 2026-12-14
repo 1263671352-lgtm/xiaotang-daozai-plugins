@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/QIYU-PLUS/xiaotang-daozai-plugins",
+  "note": "bridge/main.js 与本仓库 plugins/qyy.ai-monitor 对应的桥接脚本逐字节一致；runtime/node.exe 为 Node.js 官方 v24.19.0 win-x64 构建。",
+  "node": "v24.19.0",
+  "sha256": "ff8d31667c4bed651c567913e0e3ad0079d75816784b501b8df134527b178c06",
+  "files": {
+    "bridge/LICENSE": "c4e97e4cf53ece12a90522f7dc18fd9315c6669771e2b6ef6ad374597c6f68d8",
+    "bridge/bridge.ps1": "251304f60f8a07e6f10fb9b60ac34ce4d4d4145fcb937e3f33fa9a96747e9cef",
+    "bridge/disable-startup.cmd": "e95e0f2b3201cb3d8a2a8e025cd3441e42cf61b1f864dafbcc7cf444270c9646",
+    "bridge/enable-startup.cmd": "ace5463eec9eb5ba70163bb768b08b43c66429d962846c45cbc406112f651c5b",
+    "bridge/main.js": "ff8d31667c4bed651c567913e0e3ad0079d75816784b501b8df134527b178c06",
+    "bridge/runtime/LICENSE.txt": "148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5",
+    "bridge/runtime/node.exe": "3602f2bb1a10f2cbab4c36886218a33c1ab3db87290e73b033c46c77147d0237",
+    "bridge/setup-bridge.cmd": "d668f2bf9c2c40be7e8594c9913428fac66e5cb45d6aba9685873fbb1a0766d1",
+    "bridge/setup.ps1": "258e6aaca2d31d9f6d680ba4779020e3f6d965c66c50d2f517550998041d0c64",
+    "bridge/start-bridge.cmd": "d668f2bf9c2c40be7e8594c9913428fac66e5cb45d6aba9685873fbb1a0766d1",
+    "bridge/stop-bridge.cmd": "a6241e788304f3b006368b746b5f4deeb1b7f5caf92d33969a12662ec369cc03"
+  }
+}

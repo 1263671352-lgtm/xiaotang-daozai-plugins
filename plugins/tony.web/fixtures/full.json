@@ -2,6 +2,6 @@
   "now": 1795742309381,
   "settings": {
     "title": "八个站点",
-    "links": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"B 站\",\"url\":\"https://www.bilibili.com\",\"since\":\"2026-11-20\"},{\"name\":\"知乎热榜\",\"url\":\"https://www.zhihu.com/hot\",\"since\":\"2026-11-26\"},{\"name\":\"百度\",\"url\":\"https://www.baidu.com\",\"since\":\"2026-11-10\"},{\"name\":\"少数派\",\"url\":\"https://sspai.com/post/1\",\"since\":\"2026-11-20\"},{\"name\":\"掘金\",\"url\":\"https://juejin.cn\",\"since\":\"2026-10-01\"},{\"name\":\"Stack Overflow\",\"url\":\"https://stackoverflow.com/questions/1\",\"since\":\"2026-09-15\"},{\"name\":\"一个名字特别特别长的站点用于检查截断\",\"url\":\"https://example.org/a/very/long/path/that/keeps/going\",\"since\":\"2026-08-08\"}]"
+    "links": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"B 站\",\"url\":\"https://www.bilibili.com\",\"since\":\"2026-11-20\"},{\"name\":\"知乎热榜\",\"url\":\"https://www.zhihu.com/hot\",\"since\":\"2026-01-01\"},{\"name\":\"百度\",\"url\":\"https://www.baidu.com\",\"since\":\"2025-12-31\"},{\"name\":\"少数派\",\"url\":\"https://sspai.com/post/1\",\"since\":\"2026-11-05\"},{\"name\":\"掘金\",\"url\":\"https://juejin.cn\",\"since\":\"2026-11-06\"},{\"name\":\"Stack Overflow\",\"url\":\"https://stackoverflow.com/questions/1\",\"since\":\"2026-11-07\"},{\"name\":\"一个名字特别特别长的站点用于检查截断\",\"url\":\"https://example.org/a/very/long/path/that/keeps/going\",\"since\":\"2026-11-08\"}]"
   }
 }

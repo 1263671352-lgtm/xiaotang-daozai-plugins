@@ -242,29 +242,31 @@ function chipRowWidth(labels) {
     return w;
 }
 
-function chipNodes(label, x, y, index) {
+function chipNodes(label, x, y, index, pulse) {
     var w = Math.round(estWidth(label, 13)) + 18;
+    var bg = { id: "chip" + index + "-bg", rect: [x, y, w, 24], r: 12, fill: "$accent", opacity: 0.16 };
+    if (pulse) bg.loop = { kind: "pulse", period_ms: 2800 };
     return {
         nodes: [
-            { id: "chip" + index + "-bg", rect: [x, y, w, 24], r: 12, fill: "$accent", opacity: 0.16 },
-            { id: "chip" + index + "-tx", text: label, at: [x + 9, y + 17], size: 13, fill: "$accent", max_width: w - 14, lines: 1 }
+            bg,
+            { id: "chip" + index + "-tx", text: label, at: [x + Math.round(w / 2), y + 17], align: "center", size: 13, fill: "$accent", max_width: w - 12, lines: 1 }
         ],
         width: w
     };
 }
 
 // 标签优先排在名称右侧（起点由调用方按居中结果给出）；放不下则整体居中落到名称下方独立一行
-function layoutChips(labels, startX, beside) {
+function layoutChips(labels, startX, beside, pulseFirst) {
     var nodes = [];
     var x = beside ? startX : centerAll(chipRowWidth(labels));
     var y = beside ? 16 : 50;
     for (var i = 0; i < labels.length; i++) {
-        var chip = chipNodes(labels[i], x, y, i);
+        var chip = chipNodes(labels[i], x, y, i, pulseFirst && i === 0);
         if (x + chip.width > CANVAS_W - MARGIN) {
             if (y >= 50) break;
             y = 50;
             x = centerAll(chipRowWidth(labels));
-            chip = chipNodes(labels[i], x, y, i);
+            chip = chipNodes(labels[i], x, y, i, pulseFirst && i === 0);
             if (x + chip.width > CANVAS_W - MARGIN) break;
         }
         nodes.push(chip.nodes[0], chip.nodes[1]);
@@ -275,13 +277,11 @@ function layoutChips(labels, startX, beside) {
 
 function buttonNodes(label, x, y, primary, actionId) {
     var w = 150;
-    var tw = estWidth(label, 16);
     return [
         { id: "btn-" + actionId, rect: [x, y, w, 38], r: 19, fill: primary ? "$accent" : "$track",
           hit: { action: actionId } },
-        { id: "btn-" + actionId + "-tx", text: label, at: [x + Math.round((w - tw) / 2), y + 25], size: 16,
-          fill: primary ? "#FFFFFF" : "$text",
-          hit: { action: actionId } }
+        { id: "btn-" + actionId + "-tx", text: label, at: [x + Math.round(w / 2), y + 25], align: "center", size: 16,
+          fill: primary ? "#FFFFFF" : "$text" }
     ];
 }
 
@@ -314,24 +314,29 @@ function pageIdle(input, settings) {
     var beside = nameW + 12 + chipsW <= CONTENT_W;
     var title = titleNodes("今天吃什么", chipsW, beside);
     var cap = Math.round(CONTENT_W - 12 - chipsW);
-    var chipsL = layoutChips(chips, title.at[0] + Math.min(nameW, cap) + 12, beside);
+    var chipsL = layoutChips(chips, title.at[0] + Math.min(nameW, cap) + 12, beside, false);
     var nodes = [title].concat(chipsL.nodes);
-    var gy = chipsL.bottom + 18;
-    // 问候语居中，前置一个小咖啡图标
+    var gy = Math.max(chipsL.bottom, 46) + 24;
+    // 问候语居中，前置一个小咖啡图标；附带轻量 pulse 保活重绘，避免点击后鼠标不动等待 1s 静止刷新
     var line = greeting(input);
     var gW = Math.round(estWidth(line, 14));
     var withIcon = 24 + gW <= CONTENT_W;
-    var gx = withIcon ? centerAll(24 + gW) : centerAll(Math.min(gW, CONTENT_W));
+    var gx = withIcon ? centerAll(24 + gW) : Math.round(CANVAS_W / 2);
     if (withIcon) {
-        nodes.push({ id: "greet-icon", icon: "coffee", rect: [gx, gy - 15, 17, 17], fill: "$accent" });
+        nodes.push({ id: "greet-icon", icon: "coffee", rect: [gx, gy - 15, 17, 17], fill: "$accent", loop: { kind: "pulse", period_ms: 2800 } });
     }
-    nodes.push({
+    var greetNode = {
         id: "greet",
         text: line,
         at: [withIcon ? gx + 23 : gx, gy], size: 14, fill: "$muted",
         max_width: withIcon ? CONTENT_W - 24 : CONTENT_W, lines: 1
-    });
-    var by = gy + 14;
+    };
+    if (!withIcon) {
+        greetNode.align = "center";
+        greetNode.loop = { kind: "pulse", period_ms: 2800 };
+    }
+    nodes.push(greetNode);
+    var by = gy + 16;
     nodes = nodes.concat(buttonNodes("开始", centerAll(150), by, true, "start"));
     return { canvas: { height: by + 50, nodes: nodes }, status: { state: "idle", label: "今天吃什么" } };
 }
@@ -348,9 +353,10 @@ function pagePicked(dish, tier, list, settings) {
     var beside = nameW + 12 + chipsW <= CONTENT_W;
     var title = titleNodes(dish[0], chipsW, beside);
     var cap = Math.round(CONTENT_W - 12 - chipsW);
-    var chipsL = layoutChips(tags, title.at[0] + Math.min(nameW, cap) + 12, beside);
+    // 首枚属性胶囊底色附带极轻微 pulse，仅在当前页可见时维持 30Hz 重绘，消除点击「换一个」后鼠标静止的刷新延迟
+    var chipsL = layoutChips(tags, title.at[0] + Math.min(nameW, cap) + 12, beside, true);
     var nodes = [title].concat(chipsL.nodes);
-    var by = chipsL.bottom + 16;
+    var by = Math.max(chipsL.bottom, 46) + 16;
     var bx = centerAll(314);
     nodes = nodes.concat(buttonNodes("换一个", bx, by, true, "reroll"));
     nodes = nodes.concat(buttonNodes("重新来", bx + 164, by, false, "reset"));
@@ -366,26 +372,27 @@ function pagePicked(dish, tier, list, settings) {
     nodes.push({
         id: "note",
         text: note,
-        at: [centerAll(Math.min(Math.round(estWidth(note, 13)), CONTENT_W)), by + 56],
+        at: [Math.round(CANVAS_W / 2), by + 58], align: "center",
         size: 13, fill: noteFill, max_width: CONTENT_W, lines: 1
     });
     return {
-        canvas: { height: by + 70, nodes: nodes },
+        canvas: { height: by + 72, nodes: nodes },
         status: { state: "succeeded", label: dish[0] }
     };
 }
 
 // 连保留辣度都凑不出候选时的「无匹配」页，由用户决定是否彻底放宽
 function pageNoMatch() {
-    var nodes = [titleNodes("没有匹配的菜", 0, true)];
+    var nodes = [titleNodes("没有匹配的菜", 0, false)];
     var line = "放宽一点口味，或到设置里调整筛选再试";
     nodes.push({
         id: "greet",
         text: line,
-        at: [centerAll(Math.min(Math.round(estWidth(line, 14)), CONTENT_W)), 58],
-        size: 14, fill: "$muted", max_width: CONTENT_W, lines: 1
+        at: [Math.round(CANVAS_W / 2), 70], align: "center",
+        size: 14, fill: "$muted", max_width: CONTENT_W, lines: 1,
+        loop: { kind: "pulse", period_ms: 2800 }
     });
-    var by = 72;
+    var by = 86;
     nodes = nodes.concat(buttonNodes("放宽选", centerAll(314), by, true, "relax"));
     nodes = nodes.concat(buttonNodes("重新来", centerAll(314) + 164, by, false, "reset"));
     return { canvas: { height: by + 50, nodes: nodes }, status: { state: "idle", label: "没有匹配的菜" } };
@@ -455,16 +462,52 @@ function samePick(dish, ref) {
     return dish[0] === name && (dish[1] === "custom") === custom;
 }
 
-function pickDish(list, indices, currentRef) {
-    var candidates = [];
+var RECENT_LIMIT = 5;
+
+function readRecent(storage) {
+    var out = [];
+    if (storage && Object.prototype.toString.call(storage.recent) === "[object Array]") {
+        for (var i = 0; i < storage.recent.length && out.length < RECENT_LIMIT; i++) {
+            var item = storage.recent[i];
+            if (item && typeof item.name === "string" && item.name) {
+                out.push({ name: item.name, custom: !!item.custom });
+            }
+        }
+    }
+    return out;
+}
+
+function pushRecent(recent, dish) {
+    var entry = { name: dish[0], custom: dish[1] === "custom" };
+    var next = [entry];
+    for (var i = 0; i < recent.length && next.length < RECENT_LIMIT; i++) {
+        if (!samePick(dish, recent[i])) next.push(recent[i]);
+    }
+    return next;
+}
+
+function inRecent(dish, recent) {
+    for (var i = 0; i < recent.length; i++) {
+        if (samePick(dish, recent[i])) return true;
+    }
+    return false;
+}
+
+function pickDish(list, indices, currentRef, recent) {
+    var fresh = [];
+    var nonCurrent = [];
     for (var i = 0; i < indices.length; i++) {
-        if (!samePick(list[indices[i]], currentRef)) candidates.push(indices[i]);
+        var idx = indices[i];
+        var d = list[idx];
+        var isCurr = samePick(d, currentRef);
+        if (!isCurr) {
+            nonCurrent.push(idx);
+            if (!recent || !inRecent(d, recent)) fresh.push(idx);
+        }
     }
-    if (candidates.length === 0) {
-        for (var j = 0; j < indices.length; j++) candidates.push(indices[j]);
-    }
-    if (candidates.length === 0) return null;
-    return list[candidates[Math.floor(Math.random() * candidates.length)]];
+    var pool = fresh.length > 0 ? fresh : (nonCurrent.length > 0 ? nonCurrent : indices);
+    if (pool.length === 0) return null;
+    return list[pool[Math.floor(Math.random() * pool.length)]];
 }
 
 // 兼容旧版字符串记录；新版记录 {name, custom, tier}，可区分私房菜与内置菜
@@ -506,13 +549,16 @@ function refresh(input) {
     if (picked) {
         var tier = (storage.picked && storage.picked.tier) || 0;
         var page = pagePicked(picked, tier, list, settings);
-        page.storage = { picked: { name: picked[0], custom: picked[1] === "custom", tier: tier } };
+        page.storage = {
+            picked: { name: picked[0], custom: picked[1] === "custom", tier: tier },
+            recent: readRecent(storage)
+        };
         return page;
     }
     // 上次抽中的菜已不存在（如删掉了私房菜）→ 回到待选页并清掉旧记录
     if (storage.picked) {
         var cleared = pageIdle(input, settings);
-        cleared.storage = { picked: null };
+        cleared.storage = { picked: null, recent: [] };
         return cleared;
     }
     return pageIdle(input, settings);
@@ -524,20 +570,24 @@ function action(input) {
     var storage = input.storage || {};
     var id = input.action && input.action.id;
     var list = buildPool(settings);
+    var recent = readRecent(storage);
 
     if (id === "start" || id === "reroll") {
         // 分级兜底：严格筛选 → 保留辣度放宽其余 → 交由「无匹配」页让用户决定
         var indices = filterDishes(list, settings, 0);
         var tier = 0;
         if (indices.length === 0) { indices = filterDishes(list, settings, 1); tier = 1; }
-        var dish = pickDish(list, indices, storage.picked || null);
+        var dish = pickDish(list, indices, storage.picked || null, recent);
         if (!dish) {
             var none = pageNoMatch();
-            none.storage = { picked: null };
+            none.storage = { picked: null, recent: [] };
             return none;
         }
         var page = pagePicked(dish, tier, list, settings);
-        page.storage = { picked: { name: dish[0], custom: dish[1] === "custom", tier: tier } };
+        page.storage = {
+            picked: { name: dish[0], custom: dish[1] === "custom", tier: tier },
+            recent: pushRecent(recent, dish)
+        };
         return page;
     }
 
@@ -545,20 +595,23 @@ function action(input) {
         // 用户在「无匹配」页确认彻底放宽
         var all = [];
         for (var i = 0; i < list.length; i++) all.push(i);
-        var relaxed = pickDish(list, all, storage.picked || null);
+        var relaxed = pickDish(list, all, storage.picked || null, recent);
         if (!relaxed) {
             var idle0 = pageIdle(input, settings);
-            idle0.storage = { picked: null };
+            idle0.storage = { picked: null, recent: [] };
             return idle0;
         }
         var pageR = pagePicked(relaxed, 2, list, settings);
-        pageR.storage = { picked: { name: relaxed[0], custom: relaxed[1] === "custom", tier: 2 } };
+        pageR.storage = {
+            picked: { name: relaxed[0], custom: relaxed[1] === "custom", tier: 2 },
+            recent: pushRecent(recent, relaxed)
+        };
         return pageR;
     }
 
     if (id === "reset") {
         var idle = pageIdle(input, settings);
-        idle.storage = { picked: null };
+        idle.storage = { picked: null, recent: [] };
         return idle;
     }
 
@@ -567,10 +620,13 @@ function action(input) {
     if (picked) {
         var tier = (storage.picked && storage.picked.tier) || 0;
         var again = pagePicked(picked, tier, list, settings);
-        again.storage = { picked: { name: picked[0], custom: picked[1] === "custom", tier: tier } };
+        again.storage = {
+            picked: { name: picked[0], custom: picked[1] === "custom", tier: tier },
+            recent: recent
+        };
         return again;
     }
     var back = pageIdle(input, settings);
-    back.storage = { picked: null };
+    back.storage = { picked: null, recent: [] };
     return back;
 }

@@ -8,6 +8,9 @@ const STALE_MS = 180000;        // 快照超过 3 分钟视为过期
 const W = 387;                  // 画布内容宽度
 const MAX_ROWS = 10;             // 画布正文最多 10 行
 const MAX_ITEMS = 8;            // 宿主 status.items 上限
+// 桥接包的固定下载地址。引导页的「复制下载链接」按钮复制这一条；
+// 用户拿不到压缩包时也用得上它。版本号与 Release 标签保持一致。
+const BRIDGE_URL = "https://github.com/QIYU-PLUS/xiaotang-daozai-plugins/releases/tag/agent-progress-bridge-1.7.0";
 
 const PROVIDERS = {
     deepseek: { name: "DeepSeek", tag: "DSH", color: "#4D6BFE" },
@@ -442,7 +445,12 @@ function readSnapshot(source, nowMs, settings) {
         updatedAt: updatedAt,
         stale: Math.max(0, nowMs - updatedAt),
         machine: clean(raw.machine || raw.host || "", 40),
-        tasks: kept
+        // tasks 是给显示用的（已按「保留已完成」过滤），
+        // allTasks 是统计用的原始记录。
+        // 「保留已完成 = 0」时刚完成的任务会立刻从 tasks 里消失，
+        // 如果统计也看 tasks，那一刻就永远看不到它完成，完成数不会增加。
+        tasks: kept,
+        allTasks: tasks
     };
 }
 
@@ -523,6 +531,11 @@ function readStats(storage) {
 
 function mergeStats(storage, tasks, nowMs) {
     const prev = readStats(storage);
+    // tasks 为 null 表示这一轮没有拿到真实快照（离线回退）：
+    // 既不新增完成，也不改基线 —— 只有确认有效的新数据才算一次完成。
+    if (tasks === null || tasks === undefined) {
+        return { days: prev.days, today: prev.days[dateKey(nowMs)] || 0, total: prev.total };
+    }
     const days = prev.days;
     // 老格式迁移要用的原始明细：必须在往 days 里加今天的新完成之前取快照，
     // 否则今天的 finished 会被算两次（一次在迁移求和里、一次在后面 += finished）。
@@ -586,16 +599,37 @@ function mergeStats(storage, tasks, nowMs) {
     };
 }
 
-function nextSeen(storage, tasks, nowMs) {
+// 「见过哪些任务」的计数基线。和展示缓存（storage.cache）彻底分开：
+//
+//   · 展示缓存只留 12 条，是为了离线时还能画出一屏；
+//   · 计数基线必须记得住所有还在快照里的任务，否则被挤出去的那条
+//     下一轮会被当成"新完成"，今日/累计凭空 +1 甚至 +N。
+//     曾经的上限是 24，而快照最多 40 条，这个 bug 就出在这里。
+//   · 离线/缓存回退时不更新这个基线：那时看到的是一份裁剪过的旧数据，
+//     拿它覆盖基线就等于把没看见的任务全忘掉，恢复后又要重新计一次。
+//
+// 容量上限放到 200（远大于单次快照的任务数上限 40），按最后活动时间淘汰。
+const SEEN_LIMIT = 200;
+
+function nextSeen(storage, tasks, nowMs, isRealSnapshot) {
+    const prev = storage && storage.seen && typeof storage.seen === "object" ? storage.seen : {};
+    // 不是真实快照（离线回退）就原样保留基线，不新增也不淘汰
+    if (isRealSnapshot === false) return prev;
+
     const next = {};
+    // 先继承：已经记过的任务不能因为这一轮没出现在快照里就被忘掉
+    for (const id in prev) {
+        if (Object.prototype.hasOwnProperty.call(prev, id)) next[id] = prev[id];
+    }
     for (let i = 0; i < tasks.length; i += 1) {
         const task = tasks[i];
         next[task.id] = { state: task.state, at: task.lastAt || nowMs };
     }
+
     const keys = Object.keys(next);
-    if (keys.length > 24) {
+    if (keys.length > SEEN_LIMIT) {
         keys.sort(function (a, b) { return (next[a].at || 0) - (next[b].at || 0); });
-        for (let i = 0; i < keys.length - 24; i += 1) delete next[keys[i]];
+        for (let i = 0; i < keys.length - SEEN_LIMIT; i += 1) delete next[keys[i]];
     }
     return next;
 }
@@ -619,7 +653,7 @@ function stageLabel(task, overrideState) {
 function headline(view, ctx) {
     // 数据源有问题时别显示"没有任务"，那会误导用户
     if (ctx && ctx.snapshot && ctx.snapshot.status && ctx.snapshot.status !== "ready") {
-        if (ctx.snapshot.status === "unconfigured") return "尚未授权数据源";
+        if (ctx.snapshot.status === "unconfigured") return "尚未接入数据源";
         if (ctx.snapshot.status === "invalid") return "数据格式无法识别";
         if (ctx.snapshot.status === "empty") return "等待第一份数据";
         return "数据源暂不可用";
@@ -648,9 +682,11 @@ function summaryLine(view) {
 
 function statusNote(snapshot, tasks, recovered) {
     if (snapshot.status === "unconfigured") {
+        // note 是详情页顶部那行说明。新用户最需要的是"先有文件"这一步，
+        // 不能一上来就让他去授权一个还不存在的东西。
         return recovered
-            ? "尚未授权数据文件，以下为最后一次读数。到「已安装 → 授权数据源」选择 progress.json。"
-            : "尚未授权数据文件。到「设置 → 插件 → 已安装 → 授权数据源」，选择本目录下的 bridge\\progress.json。";
+            ? "尚未授权数据文件，以下为最后一次读数。"
+            : "首次使用需先运行桥接器生成 progress.json（下载地址与步骤见插件安装页）。生成后到「设置 → 插件 → 已安装 → 授权数据源」选中该文件。";
     }
     if (recovered) {
         return "桥接器 " + clock(snapshot.updatedAt || Date.now()) + " 的数据，可能已停止运行。";
@@ -662,7 +698,7 @@ function statusNote(snapshot, tasks, recovered) {
         return "返回内容为空，等待桥接器写入第一份快照。";
     }
     if (snapshot.status === "offline") {
-        return "数据源暂不可用，检查桥接器是否在运行。";
+        return "数据源暂不可用，检查桥接器是否在运行（路径见桥接器目录下的 bridge.log）。";
     }
     if (snapshot.stale > STALE_MS) {
         return "快照更新于 " + clock(snapshot.updatedAt) + "，桥接器可能没有在运行。";
@@ -670,6 +706,8 @@ function statusNote(snapshot, tasks, recovered) {
     if (tasks.length === 0) {
         return "快照里没有任务。新开一个对话后这里会出现第一条。";
     }
+    // 一切正常时不写 note（详情页顶部那行留给异常），
+    // 但「授权的是哪个文件」这个信息对排查很有用，放到 offline 分支去说。
     return "";
 }
 
@@ -785,7 +823,8 @@ function buildCanvas(view, ctx) {
         }
         rowsHeight += 6;
     } else {
-        rowsHeight = 48;
+        // 首次安装的引导比普通空态高：三行步骤 + 一行版本要求
+        rowsHeight = ctx.snapshot.status === "unconfigured" ? 158 : 48;
     }
     const height = clamp(Math.round(headH + 4 + rowsHeight + bottomH), 40, 360);
     nodes.push({ rect: [0, 0, W, height], r: 12, fill: "$card" });
@@ -801,8 +840,14 @@ function buildCanvas(view, ctx) {
     }
     if (view.done > 0) counts.push(view.done + " 完成");
     const countRoom = Math.max(60, W - 14 - 14 - 150);
+    // 顶栏左侧：没有任务时的说法要跟下面的内容对上。
+    // 首次安装下面写的是"需要先运行桥接器"，顶栏就不能写"暂无任务"——
+    // 那会让人以为已经连上了、只是眼下没任务。
+    const emptyHead = ctx.snapshot.status === "unconfigured" ? "等待接入"
+        : ctx.snapshot.status === "ready" ? "暂无任务"
+            : "数据源未就绪";
     nodes.push({
-        text: fit(counts.length > 0 ? counts.join(" · ") : "暂无任务", countRoom, 10),
+        text: fit(counts.length > 0 ? counts.join(" · ") : emptyHead, countRoom, 10),
         at: [14, 15], size: 10, weight: 600, fill: "$text", max_width: countRoom
     });
     const pace = [];
@@ -1006,22 +1051,62 @@ function buildCanvas(view, ctx) {
         }
     }
 
-    if (rows.length === 0) {
+    if (rows.length === 0 && ctx.snapshot.status === "unconfigured") {
+        // 首次安装的引导。
+        // 这里不能只说"去授权 progress.json"——那个文件要跑过桥接器才存在，
+        // 新用户看到一句"授权"会去插件目录里找一个还不存在的东西。
+        // 所以把「先有文件」这一步写在最前面，并指明在哪看下载地址。
+        nodes.push({
+            text: "首次使用：需要先运行桥接器",
+            at: [W / 2, y + 16], size: 12, align: "center", weight: 600, fill: "$text", max_width: W - 28
+        });
+        nodes.push({
+            text: "桥接器读会话文件，生成 progress.json",
+            at: [W / 2, y + 34], size: 9, align: "center", fill: "$muted", max_width: W - 28
+        });
+
+        // 第①步：下载。放一个可点的「复制下载链接」按钮——用户不必回插件页找网址。
+        // 这是画布记录里的 copy 动作，不打开浏览器，也不申请任何网络权限。
+        nodes.push({ text: "① 下载桥接包并完整解压", at: [24, y + 56], size: 9.5, fill: "$text", max_width: W - 48 });
+        nodes.push({
+            rect: [24, y + 64, 132, 24], r: 6, fill: "$card",
+            hit: { copy: BRIDGE_URL },
+            hover: { fill: "$track" }
+        });
+        nodes.push({
+            text: "复制下载链接", at: [90, y + 80], size: 9.5, align: "center", fill: ACCENT, max_width: 124
+        });
+        nodes.push({
+            text: "约 34 MB，包内已带 Node 运行时", at: [162, y + 80], size: 8.5, fill: "$dim", max_width: W - 162 - 14
+        });
+
+        const steps = [
+            "② 双击 bridge\\setup-bridge.cmd",
+            "③ 在岛仔授权它给出的 progress.json"
+        ];
+        for (let i = 0; i < steps.length; i += 1) {
+            nodes.push({
+                text: steps[i],
+                at: [24, y + 106 + i * 16], size: 9.5, fill: "$text", max_width: W - 48
+            });
+        }
+        y += 146;
+    } else if (rows.length === 0) {
         // 快照过期时要说清是"桥接器停了"，不能让人以为只是没任务
         const staleSnap = ctx.snapshot.status === "ready" && ctx.snapshot.stale > STALE_MS;
-        const message = ctx.snapshot.status === "unconfigured" ? "尚未连接数据源"
-            : ctx.snapshot.status === "invalid" ? "快照格式无法识别"
-                : ctx.snapshot.status === "empty" ? "等待第一份快照"
-                    : ctx.snapshot.status === "offline" ? "数据源暂不可用"
-                        : staleSnap ? "桥接器已停止刷新"
-                            : "没有正在运行的任务";
+        const message = ctx.snapshot.status === "invalid" ? "快照格式无法识别"
+            : ctx.snapshot.status === "empty" ? "等待第一份快照"
+                : ctx.snapshot.status === "offline" ? "数据源暂不可用"
+                    : staleSnap ? "桥接器已停止刷新"
+                        : "没有正在运行的任务";
         nodes.push({ text: message, at: [W / 2, y + 14], size: 13, align: "center", weight: 600, fill: "$text" });
         const hint = ctx.snapshot.status === "ready"
             ? (staleSnap
                 ? "最后一份快照 " + (ctx.snapshot.updatedAt ? clock(ctx.snapshot.updatedAt) : "—") + "，启动桥接器后恢复"
                 : "新开一个对话后这里会出现第一条")
-            : ctx.snapshot.status === "offline" ? "检查桥接器是否在运行"
-                : "在插件详情里授权 progress.json";
+            : ctx.snapshot.status === "offline" ? "双击桥接包里的 setup-bridge.cmd 重新启动"
+                : ctx.snapshot.status === "invalid" ? "文件内容不是进度快照，可能被其它程序改写了"
+                    : "进度文件还没有内容，等桥接器写入";
         nodes.push({
             text: hint,
             at: [W / 2, y + 32], size: 9.5, align: "center", fill: "$dim", max_width: W - 28
@@ -1380,7 +1465,16 @@ function refresh(input) {
         }
     }
 
-    const stats = mergeStats(storage, view.tasks, nowMs);
+    // 统计看原始记录，显示看过滤后的视图。两者必须分开：
+    //   · view.tasks 已被「保留已完成」裁掉刚完成的任务，用它统计会漏计；
+    //   · 离线回退时 view.tasks 来自裁剪过的缓存，用它统计会重复计。
+    // 所以统计只认「本轮真实读到、未经保留期过滤」的快照记录。
+    const isRealSnapshot = snapshot.status === "ready" && !recovered;
+    const rawTasks = isRealSnapshot ? (snapshot.allTasks || view.tasks) : view.tasks;
+    // 计数基线必须和统计看同一份数据，否则基线永远停在"运行中"：
+    // 「保留已完成 = 0」时 view.tasks 里没有已完成任务，基线记不到它完成，
+    // 每一轮都会再判一次"新完成"。所以这里也用未过滤的 rawTasks。
+    const stats = mergeStats(storage, isRealSnapshot ? rawTasks : (recovered ? null : view.tasks), nowMs);
     const history = snapshot.status === "ready" ? pushHistory(storage, view.speed, nowMs) : (storage.history || []);
 
     const ctx = {
@@ -1409,7 +1503,8 @@ function refresh(input) {
         pinned: buildPinned(view, settings, nowMs, pinAt !== null),
         storage: {
             v: 1,
-            seen: nextSeen(storage, view.tasks, nowMs),
+            // 只有真正读到快照时才更新计数基线；离线回退用的是裁剪过的缓存
+            seen: nextSeen(storage, rawTasks, nowMs, isRealSnapshot),
             samples: samples,
             history: history,
             stats: { days: stats.days, total: stats.total },

@@ -1,0 +1,58 @@
+{
+  "id": "dearjackguan.codex-reset",
+  "name": "Codex 重置",
+  "author": "dearjackguan",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": [
+    "status.page",
+    "timer"
+  ],
+  "refreshSeconds": 300,
+  "dataVersion": 1,
+  "permissions": {
+    "source.read": "https"
+  },
+  "network": {
+    "hosts": [
+      "aihot.news"
+    ],
+    "sources": [
+      {
+        "key": "codex",
+        "url": "https://aihot.news/codex-reset"
+      }
+    ],
+    "minRefreshSeconds": 60
+  },
+  "attribution": {
+    "label": "AIHOT Codex 重置监控",
+    "url": "https://aihot.news/codex-reset"
+  },
+  "statusLayout": {
+    "components": [
+      {
+        "type": "state"
+      },
+      {
+        "type": "metrics",
+        "columns": 1
+      },
+      {
+        "type": "alert"
+      },
+      {
+        "type": "updated_at"
+      }
+    ],
+    "style": {
+      "icon": "clock",
+      "surface": "plain"
+    }
+  },
+  "settings": []
+}

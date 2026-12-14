@@ -313,6 +313,16 @@ def test_owner_output_is_accepted(owner, capabilities):
     submission.check_script(status_manifest(owner=owner, capabilities=capabilities))
 
 
+def test_christmas_capability_is_reserved_for_the_builtin_plugin():
+    manifest = {"id": "daozai.christmas-desktop", "owner": "status",
+                "capabilities": ["status.page", "settings", "appearance.christmas"], "permissions": {}}
+    submission.check_script(manifest)
+    with pytest.raises(ValueError, match="官方圣诞桌面"):
+        submission.check_script({**manifest, "id": "example.christmas"})
+    with pytest.raises(ValueError, match="官方圣诞桌面"):
+        submission.check_script({**manifest, "permissions": {"source.read": "loopback"}})
+
+
 def test_input_state_accepts_resident_and_status_plugins():
     submission.check_script(status_manifest(capabilities=["status.page", "input.state"]))
     submission.check_script(status_manifest(owner="pages", capabilities=["island.pinned", "settings", "input.state"]))

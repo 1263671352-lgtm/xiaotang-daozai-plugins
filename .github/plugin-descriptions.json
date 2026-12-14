@@ -3,6 +3,7 @@
   "cayww.liquid-glass": "为岛仔添加可调折射、色散和模糊的液态玻璃材质。需开启 Direct3D 12 兼容渲染并授权屏幕后景采样。启用期间，常规截图和录屏会隐藏岛仔。",
   "chentaoxing.privacy-indicator": "在岛仔状态页和岛上查看哪些程序正在占用摄像头或麦克风。使用前需按说明自行运行本地桥接，并在插件详情授权读取本机 devices.json。插件包不含桥接 EXE，只读取你授权的本机数据，约每 60 秒刷新。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/24705ce805ca0db112cef3e519c5133f2f5ab20e/plugins/chentaoxing.privacy-indicator/README.md",
   "cijianke.transparent-island": "收起岛仔时背景透明，保留时间和图标；展开后恢复底色，控件可正常使用。需岛仔 0.6.71 或更新版本，启用 Direct3D 12 兼容渲染并授权屏幕后景采样。材质启用期间，常规截图和录屏会隐藏岛仔。",
+  "daozai.christmas-desktop": "让 Windows 桌面飘雪、窗沿积雪，也能单独开启岛仔积雪。可以堆雪人、摇圣诞树和开铲雪车。需要岛仔 0.6.76 或更新版本。",
   "daozai.days": "把生日、纪念日和重要日期放在岛上，随时看还剩几天。",
   "daozai.gold": "在岛上看人民币或美元现货金价、涨跌和走势。",
   "daozai.input-status": "在岛上查看当前输入模式和键盘锁定灯。中文显示「中」，英文显示「英」，可单独设置大写、数字和滚动锁定灯。",
@@ -18,6 +19,7 @@
   "luongthimydieu.magpie-quota": "在 AI 额度面板和状态详情页查看本机 magpie 中各账号的剩余额度：按平台汇总、圆环占比、近 15 天用量柱状图。只读 magpie 的本机缓存，不读凭据、不触发上游刷新。使用前需在「授权数据源」填写完整地址 http://127.0.0.1:3425/v1/magpie/quotas/cards（旧版 magpie 用 .../v1/magpie/quotas?kept=1）。",
   "mixicecream.prism-wave": "为岛仔添加流动的虹彩玻璃材质。请使用岛仔 0.6.71 或更新版本，打开 Direct3D 12 兼容渲染并授权屏幕后景采样。启用期间，常规截图和录屏会隐藏岛仔。",
   "ou0826.bambu-print": "在岛仔状态页查看拓竹打印机的进度、层数、剩余时间、温度和告警。需先运行拓竹打印监控 1.0.1 或更新版本，并授权本机状态桥。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/a21e4bff6ef9fcd6bd672fd07caa05562756a202/plugins/ou0826.bambu-print/README.md",
+  "qyy.ai-monitor": "在岛仔状态详情页查看 DeepSeek Harness 的任务进度、速度和上下文占用。首次使用需解压作者提供的桥接包，运行 setup-bridge.cmd，再到插件设置授权读取生成的 progress.json。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/7abee5e99d5449aeb1951f9615b5aca8909503fc/plugins/qyy.ai-monitor/README.md",
   "resin.leetcode-flashcards": "在岛仔状态页按专题浏览力扣 Hot 100，记录 Markdown 解题思路，添加和导入自选题。支持岛上常驻显示题目或进度，以及番茄专注结束后推题。",
   "shuiruzhu.hotboard": "在状态页浏览百度热搜、哔哩哔哩热门和立创开源硬件项目，点击条目打开对应页面。",
   "sunwenjun131483.stock-tracker": "在状态页查看自选股的现价、涨跌额与幅度，并按成本价和持股数量计算浮动盈亏；岛上常驻条跟随显示第一只股票。",
@@ -27,5 +29,7 @@
   "workbuddy.merit-fish": "在状态页敲击木鱼累积功德，连击可升至两倍和四倍。",
   "wwrog.rog-battery": "在状态页查看 ROG OMNI 2.4G 键鼠的电量和充电状态。使用前按插件仓 README 启动本机桥接，再到插件详情授权 http://127.0.0.1:17358/。",
   "xiaogua.ai": "在 AI 额度页和岛上查看小米 MiMo 的 API 余额，可切换总余额和可消费余额。使用前需授权小米 MiMo 余额 API Key。",
-  "zhongzhuojun.service": "在岛仔状态页查看 Linux 和 macOS 设备的性能。需在 Windows 端用 Node.js 启动配套采集器，并配置 OpenSSH。采集器仅监听本机，提供性能及进程读数。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/66873649813c959caa5f30da60af2f374d3036ff/plugins/zhongzhuojun.service/README.md"
+  "zhongzhuojun.service": "在岛仔状态页查看 Linux 和 macOS 设备的性能。需在 Windows 端用 Node.js 启动配套采集器，并配置 OpenSSH。采集器仅监听本机，提供性能及进程读数。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/66873649813c959caa5f30da60af2f374d3036ff/plugins/zhongzhuojun.service/README.md",
+  "dearjackguan.codex-reset": "查看 Codex 额度重置预告、最近一次重置和近 90 天统计。数据来自 AIHOT 社区监测，不读取个人账户额度。",
+  "mchose.g98v3-battery": "在状态页和岛上常驻位查看鼠标、键盘的电量和充电状态，电量低于 20% 时提醒。需另行启动本机读取服务，并在插件详情中授权数据源。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/f4f5cb210fd22c3c8a8ec5cbc6345b2f28cf7009/plugins/mchose.g98v3-battery/README.md"
 }

@@ -1,0 +1,61 @@
+{
+  "id": "apple.shizhong",
+  "name": "apple时钟",
+  "author": "星星",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "titleAccent": "时钟",
+  "capabilities": [
+    "settings",
+    "storage",
+    "timer",
+    "status.page",
+    "status.canvas",
+    "island.pinned"
+  ],
+  "dataVersion": 1,
+  "permissions": {},
+  "timezones": true,
+  "refreshSeconds": 60,
+  "settings": [
+    {
+      "key": "cities",
+      "label": "城市",
+      "type": "list",
+      "default": "[{\"name\":\"洛杉矶\",\"zone\":\"America/Los_Angeles\"},{\"name\":\"香港\",\"zone\":\"Asia/Hong_Kong\"}]",
+      "maxItems": 4,
+      "item": [
+        {
+          "key": "name",
+          "label": "显示名（留空用时区默认名）",
+          "type": "text",
+          "default": "时区默认名"
+        },
+        {
+          "key": "zone",
+          "label": "时区",
+          "type": "timezone",
+          "default": "Asia/Shanghai"
+        }
+      ]
+    }
+  ],
+  "statusLayout": {
+    "components": [
+      { "type": "canvas" }
+    ],
+    "style": {
+      "accent": "#FF9F0A",
+      "density": "compact",
+      "surface": "plain"
+    }
+  },
+  "navigationIcon": {
+    "path": "M12 4C16.4 4 20 7.6 20 12C20 16.4 16.4 20 12 20C7.6 20 4 16.4 4 12C4 7.6 7.6 4 12 4Z M12 8V12.4L15 14.4",
+    "background": "#1C1C1E"
+  }
+}

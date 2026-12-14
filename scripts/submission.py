@@ -42,7 +42,7 @@ NAVIGATION_NUMBER = re.compile(
 OPTIONAL_FILES = {"README.md", "LICENSE", "LICENSE.txt"}
 SCRIPT_OWNERS = {"tasks": {"card"}, "status": {"status.page"}, "quota": {"quota.source"}, "pages": {"island.pinned"}}
 SCRIPT_CAPABILITIES = {
-    "status.page", "status.canvas", "island.pinned", "action", "event", "notice",
+    "status.page", "status.canvas", "appearance.christmas", "island.pinned", "action", "event", "notice",
     "timer", "storage", "settings", "card", "calendar.marker", "quota.source", "input.state",
     "navigation.goto", "quota.read", "apps.launch", "selection.read", "browser.open",
 }
@@ -522,6 +522,10 @@ def check_script(manifest):
     if "quota.source" in names and owner != "quota":
         raise ValueError("quota.source 只适用于 AI 额度归属")
     independent_page = owner == "status" and "status.page" in names
+    christmas = "appearance.christmas" in names
+    if (christmas != (manifest.get("id") == "daozai.christmas-desktop")
+            or christmas and (not independent_page or manifest.get("permissions") != {})):
+        raise ValueError("圣诞桌面能力仅适用于官方圣诞桌面插件")
     if owner == "pages" and names - {"island.pinned", "input.state", "settings", "timer", "storage"}:
         raise ValueError("岛上显示插件只能声明常驻内容和对应的辅助能力")
     if "input.state" in names and not (independent_page or owner == "pages" and "island.pinned" in names):

@@ -30,6 +30,7 @@ const OPTIONS_PER_PAGE = 36;
 const ROUND_NAMES = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
 const ROUND_OPTIONS = ROUND_NAMES.map((_, index) => index + 1);
 const START_TIMES = ["09:30", "10:00", "10:30", "11:00", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "19:00", "19:30", "20:00"];
+const QUICK_ADD_TIMES = ["10:00", "11:00", "14:00", "14:30", "15:00", "16:00", "19:00"];
 const DURATIONS = [30, 45, 60, 90];
 
 const COLOR = {
@@ -125,6 +126,19 @@ function trimStr(value, max = 300) {
     return [...String(value ?? "").replace(/\r\n?/g, "\n")].slice(0, max).join("");
 }
 
+function singleLineValue(value, max = 24) {
+    return trimStr(String(value ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, ""), max);
+}
+
+function nextRecordId(state) {
+    const base = "r_" + state.now;
+    const ids = new Set(state.records.map(r => r?.id));
+    if (!ids.has(base)) return base;
+    let n = 1;
+    while (ids.has(`${base}_${n}`)) n++;
+    return `${base}_${n}`;
+}
+
 function noteValue(value, max = NOTE_FIELD_MAX) {
     // 宿主多行输入只接受换行。旧记录中的其他控制字符不能直接回填。
     return trimStr(String(value ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, ""), max);
@@ -136,6 +150,76 @@ function formatYMD(ms) {
 
 function formatMD(ms) {
     return formatYMD(ms).slice(5);
+}
+
+function localYear(state) {
+    return new Date(state.localNow).getUTCFullYear();
+}
+
+function formatDateShort(ms, state) {
+    return new Date(ms).getUTCFullYear() === localYear(state) ? formatMD(ms) : formatYMD(ms);
+}
+
+function validUtcDate(year, month, day) {
+    if (year < 1970 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const ms = Date.UTC(year, month - 1, day);
+    const d = new Date(ms);
+    if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+    return ms;
+}
+
+function parseDateInput(raw, state) {
+    const text = String(raw ?? "").trim();
+    if (!text) return null;
+    let year, month, day;
+    let m = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (m) {
+        [, year, month, day] = m.map(Number);
+    } else if ((m = text.match(/^(\d{4})(\d{2})(\d{2})$/))) {
+        [, year, month, day] = m.map(Number);
+    } else if ((m = text.match(/^(\d{1,2})[-/.](\d{1,2})$/))) {
+        year = localYear(state);
+        month = Number(m[1]);
+        day = Number(m[2]);
+    } else {
+        return null;
+    }
+    const localDate = validUtcDate(year, month, day);
+    if (localDate === null) return null;
+    return { localDate, ymd: formatYMD(localDate) };
+}
+
+function normalizeHHMM(raw) {
+    const minutes = minutesOfDay(String(raw ?? "").trim().replace("：", ":"));
+    if (minutes === null) return null;
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+function parseScheduleInput(raw, state, fallbackTime = "14:30") {
+    const text = String(raw ?? "").trim().replace(/：/g, ":").replace(/[T\s]+/g, " ");
+    if (!text || text === "待约面" || text === "待定" || text === "无") {
+        return { pending: true };
+    }
+    const parts = text.split(" ");
+    if (parts.length > 2) return null;
+    const date = parseDateInput(parts[0], state);
+    if (!date) return null;
+    const time = parts.length === 2 ? normalizeHHMM(parts[1]) : normalizeHHMM(fallbackTime);
+    if (!time) return null;
+    return { pending: false, localDate: date.localDate, ymd: date.ymd, time, text: `${date.ymd} ${time}` };
+}
+
+function extractScheduleParts(raw, state, fallbackDate, fallbackTime = "14:30") {
+    const parsed = parseScheduleInput(raw, state, fallbackTime);
+    if (parsed) {
+        return {
+            date: parsed.pending ? null : parsed.localDate,
+            time: parsed.pending ? fallbackTime : parsed.time
+        };
+    }
+    const timeOnly = normalizeHHMM(raw);
+    if (timeOnly) return { date: fallbackDate, time: timeOnly };
+    return { date: fallbackDate, time: fallbackTime };
 }
 
 function interviewDateByOffset(state, offset) {
@@ -165,10 +249,12 @@ function addMinutesToTime(hhmm, mins) {
     return `${hh}:${mm}`;
 }
 
-function shortDate(str) {
+function shortDate(str, state) {
     const s = String(str ?? "").trim();
-    const m = s.match(/^(?:\d{4}-)?(\d{2}-\d{2})\b/);
-    return m ? m[1] : s || "待定";
+    const m = s.match(/^(\d{4})-(\d{2}-\d{2})\b/);
+    if (m) return state && Number(m[1]) !== localYear(state) ? `${m[1]}-${m[2]}` : m[2];
+    const md = s.match(/^(\d{2}-\d{2})\b/);
+    return md ? md[1] : s || "待定";
 }
 
 function interviewSchedule(record, state) {
@@ -202,14 +288,14 @@ function rounds(value, fallback = 2) {
     return Math.max(1, Math.min(ROUND_NAMES.length, Math.trunc(Number(value)) || fallback));
 }
 
+function companyName(item) {
+    return typeof item === "string" ? item.trim() : String(item?.name ?? "").trim();
+}
+
 function mergeCompanies(bundled, custom, removed) {
     const hidden = new Set(removed ?? []);
-    const map = new Map();
-    for (const item of [...bundled, ...custom]) {
-        if (!item?.name || hidden.has(item.name)) continue;
-        map.set(item.name, { name: item.name, rounds: rounds(item.rounds) });
-    }
-    return [...map.values()];
+    const set = new Set([...bundled, ...custom].map(companyName).filter(name => name && !hidden.has(name)));
+    return [...set];
 }
 
 function mergeRoles(bundled, custom, removed) {
@@ -274,7 +360,6 @@ function init(input) {
             : saved.ui?.confirmDelete ?? null,
         optionPage: Number.isInteger(saved.ui?.optionPage) ? Math.max(0, saved.ui.optionPage) : 0,
         cfgTab: saved.ui?.cfgTab === "roles" ? "roles" : "companies",
-        cfgRounds: rounds(saved.ui?.cfgRounds),
         cfgMsg: saved.ui?.cfgMsg ?? null,
         configReturnToAdd: saved.ui?.configReturnToAdd === true,
         configText: saved.ui?.configText ?? "",
@@ -536,14 +621,16 @@ function drawDetail(nodes, state, current) {
     );
 
     const timeY = BODY_TOP + 25;
-    const start = (current.startTime || "待约面").replace(/^\d{4}-/, "");
+    const rawStart = current.startTime || "待约面";
+    const yearPrefix = `${localYear(state)}-`;
+    const start = rawStart.startsWith(yearPrefix) ? rawStart.slice(yearPrefix.length) : rawStart;
     const timeStr = current.endTime ? `${start}~${current.endTime}` : start;
     nodes.push(
         panel([CONTENT_X, timeY, CONTENT_W, 25], COLOR.stripTime, {
             r: 6, hit: { action: "open-edit-time" }, hover: { fill: COLOR.hover }
         }),
         label("时间", CONTENT_X + 6, timeY + 16.5, { size: 11, weight: 700, fill: COLOR.accent }),
-        label(`投 ${shortDate(current.appliedAt)} · ${timeStr}`, CONTENT_X + 37, timeY + 16.5, {
+        label(`投 ${shortDate(current.appliedAt, state)} · ${timeStr}`, CONTENT_X + 37, timeY + 16.5, {
             size: 11, fill: COLOR.text, max_width: CONTENT_W - 68
         }),
         label("修改", CONTENT_X + CONTENT_W - 16, timeY + 16.5, { align: "center", size: 9.5, fill: COLOR.muted })
@@ -648,8 +735,8 @@ function drawAddMode(nodes, state) {
         const areaTop = PANEL_TOP + 10;
         drawOptionGrid(nodes, state, state.companies, {
             id: "pick-companies", top: areaTop, height: FOOTER_Y - 8 - areaTop, spacing: 28, pagerX: 192
-        }, (c, i, x, y, w) => button(`${trimStr(c.name, 24)} (${c.rounds}轮)`, x, y, w,
-            `pick-co-${i}`, draft.company === c.name ? "primary" : "neutral", { height: 23, size: 9 }));
+        }, (c, i, x, y, w) => button(trimStr(c, 24), x, y, w,
+            `pick-co-${i}`, draft.company === c ? "primary" : "neutral", { height: 23, size: 9 }));
         nodes.push(...button("常用选项", 16, FOOTER_Y, 84, "open-config", "neutral", { size: 9.5 }));
         if (state.companies.length) {
             nodes.push(...button("下一步", 279, FOOTER_Y, 92, "add-step-2", "primary", { size: 10 }));
@@ -682,9 +769,14 @@ function drawAddMode(nodes, state) {
         return { state: "idle", label: "选择岗位" };
     }
 
-    // Step 3: Clickable date/time chips + optional note
-    const dOff = draft.ivDayOffset; // null = 待约面, 0=今天, 1=明天, 2=后天...
-    const sTime = draft.ivTime ?? "14:30";
+    // Step 3: Quick date/time chips + manual date/time input (f1) + optional note (f2)
+    const fallbackIv = draft.ivDayOffset === null
+        ? "待约面"
+        : `${formatYMD(interviewDateByOffset(state, draft.ivDayOffset ?? 1))} ${draft.ivTime ?? "14:30"}`;
+    const ivInput = typeof draft.ivInput === "string" ? draft.ivInput : fallbackIv;
+    const parsedIv = parseScheduleInput(ivInput, state, draft.ivTime ?? "14:30");
+    const isScheduled = Boolean(parsedIv && !parsedIv.pending);
+    const sTime = isScheduled ? parsedIv.time : (draft.ivTime ?? "14:30");
     const dur = draft.ivDur ?? 60;
     const dayChips = [
         { label: "待约面", val: null },
@@ -694,38 +786,47 @@ function drawAddMode(nodes, state) {
         { label: "3天后", val: 3 }
     ];
 
-    nodes.push(label("面试日期", 16, PANEL_TOP + 18, { size: 9.5, weight: 700, fill: COLOR.accent }));
+    nodes.push(label("快捷日期", 16, 49, { size: 9.5, weight: 700, fill: COLOR.accent }));
     dayChips.forEach((c, i) => {
-        const picked = dOff === c.val;
-        nodes.push(...button(c.label, 68 + i * 61, PANEL_TOP + 5, 57, `add-day-${c.val === null ? "none" : c.val}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
+        const picked = c.val === null
+            ? Boolean(parsedIv?.pending)
+            : isScheduled && parsedIv.localDate === interviewDateByOffset(state, c.val);
+        nodes.push(...button(c.label, 68 + i * 61, 36, 57, `add-day-${c.val === null ? "none" : c.val}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
     });
 
-    nodes.push(label("开始时间", 16, PANEL_TOP + 44, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    START_TIMES.slice(0, 7).forEach((t, i) => {
-        const picked = dOff !== null && sTime === t;
-        nodes.push(...button(t, 68 + i * 43, PANEL_TOP + 31, 40, `add-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 8.5 }));
-    });
-    START_TIMES.slice(7).forEach((t, i) => {
-        const picked = dOff !== null && sTime === t;
-        nodes.push(...button(t, 68 + i * 43, PANEL_TOP + 53, 40, `add-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 8.5 }));
-    });
-
-    nodes.push(label("预计时长", 16, PANEL_TOP + 88, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    DURATIONS.forEach((d, i) => {
-        const picked = dOff !== null && dur === d;
-        nodes.push(...button(`${d}分钟`, 68 + i * 76, PANEL_TOP + 76, 70, `add-dur-${d}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
-    });
-
+    // Input box matching f1 rect [68, 66, 303, 26]
     nodes.push(
-        label("备注提示", 16, PANEL_TOP + 114, { size: 9.5, fill: COLOR.muted }),
-        panel([16, 150, 355, 64], COLOR.inverse, { r: 7, stroke: COLOR.line }),
+        label("面试时间", 16, 83, { size: 9.5, weight: 700, fill: COLOR.accent }),
+        panel([68, 66, 303, 26], COLOR.inverse, { r: 7, stroke: draft.timeErr ? COLOR.fail : COLOR.line })
+    );
+
+    nodes.push(label("快捷时刻", 16, 111, { size: 9.5, weight: 700, fill: COLOR.accent }));
+    QUICK_ADD_TIMES.forEach((t, i) => {
+        const picked = isScheduled && sTime === t;
+        nodes.push(...button(t, 68 + i * 43, 98, 40, `add-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 8.5 }));
+    });
+
+    nodes.push(label("预计时长", 16, 135, { size: 9.5, weight: 700, fill: COLOR.accent }));
+    DURATIONS.forEach((d, i) => {
+        const picked = isScheduled && dur === d;
+        nodes.push(...button(`${d}分钟`, 68 + i * 76, 122, 70, `add-dur-${d}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 9 }));
+    });
+
+    const noteHint = draft.timeErr || "可手填如 2026-08-15 14:30 或 待约面";
+    nodes.push(
+        label("备注提示", 16, 154, { size: 9.5, fill: COLOR.muted }),
+        label(noteHint, 371, 154, { align: "right", size: 9, fill: draft.timeErr ? COLOR.fail : COLOR.muted, max_width: 280 }),
+        panel([16, 160, 355, 54], COLOR.inverse, { r: 7, stroke: COLOR.line }),
         ...button("上一步", 16, FOOTER_Y, 76, "add-step-2", "neutral", { size: 10 }),
         ...button("保存记录", 279, FOOTER_Y, 92, "next-step", "primary", { size: 10 })
     );
     return {
         state: "idle",
-        label: "填写备注",
-        fields: [{ key: "f2", label: "备注提示", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(draft.note) }],
+        label: "填写时间与备注",
+        fields: [
+            { key: "f1", label: "面试时间", max: 24, multiline: false, value: singleLineValue(ivInput, 24) },
+            { key: "f2", label: "备注提示", max: NOTE_FIELD_MAX, multiline: true, value: noteValue(draft.note) }
+        ],
         // 输入框的 action 必须同时登记在 status.actions，宿主才会按清单坐标绘制。
         actions: [{ id: "next-step", label: "保存记录" }]
     };
@@ -733,75 +834,119 @@ function drawAddMode(nodes, state) {
 
 function drawEditTimeMode(nodes, state, current) {
     const draft = state.ui.draft ?? {};
-    const appDaysAgo = draft.appDaysAgo;
-    const ivDate = editInterviewDate(state, current);
-    const sTime = draft.ivTime ?? "14:30";
+    const isAppliedTab = draft.etTab === "applied";
     const dur = draft.ivDur ?? 60;
 
-    const previewApplied = appDaysAgo == null
-        ? current.appliedAt || "待定"
-        : formatYMD(state.localNow - appDaysAgo * DAY_MS);
+    const currentSchedule = interviewSchedule(current, state);
+    const defaultIvInput = currentSchedule
+        ? `${formatYMD(currentSchedule.localDate)} ${currentSchedule.time}`
+        : (current.startTime || "待约面");
+    const ivInput = typeof draft.ivInput === "string" ? draft.ivInput : defaultIvInput;
+    const parsedIv = parseScheduleInput(ivInput, state, draft.ivTime ?? "14:30");
+    const ivDate = parsedIv ? (parsedIv.pending ? null : parsedIv.localDate) : editInterviewDate(state, current);
+    const sTime = parsedIv && !parsedIv.pending ? parsedIv.time : (draft.ivTime ?? "14:30");
+
+    const defaultAppInput = current.appliedAt || formatYMD(state.localNow);
+    const appInput = typeof draft.appInput === "string"
+        ? draft.appInput
+        : (draft.appDaysAgo == null ? defaultAppInput : formatYMD(state.localNow - draft.appDaysAgo * DAY_MS));
+    const parsedApp = parseDateInput(appInput, state);
+
+    const previewApplied = parsedApp ? parsedApp.ymd : (appInput.trim() || current.appliedAt || "待定");
     const previewIv = draft.scheduleChanged
-        ? ivDate === null ? "待约面" : `${formatMD(ivDate)} ${sTime}~${addMinutesToTime(sTime, dur)}`
+        ? (parsedIv
+            ? (parsedIv.pending ? "待约面" : `${formatDateShort(parsedIv.localDate, state)} ${parsedIv.time}~${addMinutesToTime(parsedIv.time, dur)}`)
+            : (ivInput.trim() || "格式有误"))
         : `${current.startTime || "待约面"}${current.endTime ? `~${current.endTime}` : ""}`;
 
     nodes.push(
-        label(`修改时间 · ${current.company}`, 22, 16, { size: 12, weight: 700 }),
+        label(`修改时间 · ${current.company}`, 22, 16, { size: 12, weight: 700, max_width: 296 }),
         ...button("取消", 328, 0, 51, "cancel", "neutral", { height: 22, r: 6, size: 9.5 }),
-        panel([8, PANEL_TOP, WIDTH - 16, PANEL_H], COLOR.panel, { r: 10 })
+        panel([8, PANEL_TOP, WIDTH - 16, PANEL_H], COLOR.panel, { r: 10 }),
+        ...button("面试时间", 16, PANEL_TOP + 8, 86, "et-tab-interview", !isAppliedTab ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
+        ...button("投递日期", 108, PANEL_TOP + 8, 86, "et-tab-applied", isAppliedTab ? "primary" : "neutral", { height: 21, r: 6, size: 9.5 }),
+        label("支持手填任意日期", 371, PANEL_TOP + 22, { align: "right", size: 9, fill: COLOR.muted })
     );
 
-    // 1. 投递日期选择
-    const appOpts = [
-        { label: "今天", val: 0 },
-        { label: "昨天", val: 1 },
-        { label: "3天前", val: 3 },
-        { label: "7天前", val: 7 },
-        { label: "14天前", val: 14 }
-    ];
-    nodes.push(label(`投递日期 (${previewApplied})`, 16, PANEL_TOP + 20, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    appOpts.forEach((o, i) => {
-        nodes.push(...button(o.label, 16 + i * 71, PANEL_TOP + 28, 66, `et-app-${o.val}`, appDaysAgo === o.val ? "primary" : "neutral", { height: 21, r: 5, size: 9 }));
-    });
+    // Input box matching f1 rect [68, 66, 303, 26]
+    nodes.push(
+        label(isAppliedTab ? "投递日期" : "面试时间", 16, 83, { size: 10, weight: 600, fill: COLOR.muted }),
+        panel([68, 66, 303, 26], COLOR.inverse, { r: 7, stroke: draft.timeErr ? COLOR.fail : COLOR.line })
+    );
 
-    // 2. 面试日期选择
-    const ivOpts = [
-        { label: "待约面", val: null },
-        { label: "今天", val: 0 },
-        { label: "明天", val: 1 },
-        { label: "后天", val: 2 },
-        { label: "3天后", val: 3 },
-        { label: "7天后", val: 7 }
-    ];
-    nodes.push(label(`面试时间 (${previewIv})`, 16, PANEL_TOP + 68, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    ivOpts.forEach((o, i) => {
-        const date = o.val === null ? null : interviewDateByOffset(state, o.val);
-        const picked = ivDate === date;
-        nodes.push(...button(o.label, 16 + i * 59, PANEL_TOP + 76, 55, `et-day-${o.val === null ? "none" : o.val}`, picked ? "primary" : "neutral", { height: 21, r: 5, size: 9 }));
-    });
+    if (!isAppliedTab) {
+        const ivStatusText = draft.timeErr || `面试时间 (${previewIv})`;
+        nodes.push(label(ivStatusText, 16, 107, {
+            size: 9.5, weight: 700, fill: draft.timeErr ? COLOR.fail : COLOR.accent, max_width: 355
+        }));
 
-    // 3. 开始时刻选择
-    nodes.push(label("开始时刻", 16, PANEL_TOP + 114, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    START_TIMES.slice(0, 7).forEach((t, i) => {
-        const picked = ivDate !== null && sTime === t;
-        nodes.push(...button(t, 16 + i * 51, PANEL_TOP + 122, 47, `et-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 8.5 }));
-    });
-    START_TIMES.slice(7).forEach((t, i) => {
-        const picked = ivDate !== null && sTime === t;
-        nodes.push(...button(t, 16 + i * 51, PANEL_TOP + 146, 47, `et-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 8.5 }));
-    });
+        const ivOpts = [
+            { label: "待约面", val: null },
+            { label: "今天", val: 0 },
+            { label: "明天", val: 1 },
+            { label: "后天", val: 2 },
+            { label: "3天后", val: 3 },
+            { label: "7天后", val: 7 }
+        ];
+        ivOpts.forEach((o, i) => {
+            const date = o.val === null ? null : interviewDateByOffset(state, o.val);
+            const picked = parsedIv && (o.val === null ? parsedIv.pending : !parsedIv.pending && ivDate === date);
+            nodes.push(...button(o.label, 16 + i * 59, 114, 55, `et-day-${o.val === null ? "none" : o.val}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
+        });
 
-    // 4. 时长选择
-    nodes.push(label("面试时长", 16, PANEL_TOP + 183, { size: 9.5, weight: 700, fill: COLOR.accent }));
-    DURATIONS.forEach((d, i) => {
-        const picked = ivDate !== null && dur === d;
-        nodes.push(...button(`${d}分钟`, 74 + i * 74, PANEL_TOP + 170, 68, `et-dur-${d}`, picked ? "primary" : "neutral", { height: 21, r: 5, size: 9 }));
-    });
+        START_TIMES.slice(0, 7).forEach((t, i) => {
+            const picked = ivDate !== null && sTime === t;
+            nodes.push(...button(t, 16 + i * 51, 139, 47, `et-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 8.5 }));
+        });
+        START_TIMES.slice(7).forEach((t, i) => {
+            const picked = ivDate !== null && sTime === t;
+            nodes.push(...button(t, 16 + i * 51, 161, 47, `et-time-${t.replace(":", "-")}`, picked ? "primary" : "neutral", { height: 19, r: 5, size: 8.5 }));
+        });
+
+        nodes.push(label("面试时长", 16, 198, { size: 9.5, weight: 700, fill: COLOR.accent }));
+        DURATIONS.forEach((d, i) => {
+            const picked = ivDate !== null && dur === d;
+            nodes.push(...button(`${d}分钟`, 74 + i * 74, 185, 68, `et-dur-${d}`, picked ? "primary" : "neutral", { height: 20, r: 5, size: 9 }));
+        });
+
+        nodes.push(label("格式：2026-08-15 14:30 / 08-15 14:30 / 待约面", 16, 224, { size: 9, fill: COLOR.muted }));
+    } else {
+        const appStatusText = draft.timeErr || `投递日期 (${previewApplied})`;
+        nodes.push(label(appStatusText, 16, 107, {
+            size: 9.5, weight: 700, fill: draft.timeErr ? COLOR.fail : COLOR.accent, max_width: 355
+        }));
+
+        const appOpts = [
+            { label: "今天", val: 0 },
+            { label: "昨天", val: 1 },
+            { label: "3天前", val: 3 },
+            { label: "7天前", val: 7 },
+            { label: "14天前", val: 14 }
+        ];
+        appOpts.forEach((o, i) => {
+            const targetYmd = formatYMD(interviewDateByOffset(state, -o.val));
+            const picked = parsedApp?.ymd === targetYmd;
+            nodes.push(...button(o.label, 16 + i * 71, 114, 66, `et-app-${o.val}`, picked ? "primary" : "neutral", { height: 21, r: 5, size: 9 }));
+        });
+        const thirtyAgoYmd = formatYMD(interviewDateByOffset(state, -30));
+        nodes.push(
+            ...button("30天前", 16, 141, 66, "et-app-30", parsedApp?.ymd === thirtyAgoYmd ? "primary" : "neutral", { height: 21, r: 5, size: 9 }),
+            ...(ivDate !== null
+                ? button("同面试日", 87, 141, 66, "et-app-same", parsedApp?.ymd === formatYMD(ivDate) ? "primary" : "neutral", { height: 21, r: 5, size: 9 })
+                : []),
+            label("格式：2026-08-15 或 08-15（支持过去任意日期）", 16, 184, { size: 9, fill: COLOR.muted })
+        );
+    }
 
     nodes.push(
         ...button("保存时间", 279, FOOTER_Y, 92, "save-edit-time", "primary", { size: 10 })
     );
-    return { state: "idle", label: "修改时间" };
+    return {
+        state: "idle",
+        label: "修改时间",
+        fields: [{ key: "f1", label: isAppliedTab ? "投递日期" : "面试时间", max: 24, multiline: false, value: singleLineValue(isAppliedTab ? appInput : ivInput, 24) }],
+        actions: [{ id: "next-step", label: "保存时间" }]
+    };
 }
 
 function drawConfigMode(nodes, state) {
@@ -818,25 +963,17 @@ function drawConfigMode(nodes, state) {
     // Input box matching f1 rect [68, 66, 303, 26]
     nodes.push(
         label(isCompanies ? "公司名称" : "岗位名称", 16, 83, { size: 10.5, weight: 600, fill: COLOR.muted }),
-        panel([68, 66, 303, 26], COLOR.inverse, { r: 7, stroke: COLOR.line })
+        panel([68, 66, 303, 26], COLOR.inverse, { r: 7, stroke: COLOR.line }),
+        label("输入名称后按回车或点右侧按钮添加", 16, 111, { size: 9.5, fill: COLOR.muted }),
+        ...button(isCompanies ? "添加公司" : "添加岗位", 289, 98, 82, "next-step", "primary", { height: 20, r: 5, size: 10 })
     );
-
-    if (isCompanies) {
-        nodes.push(label("默认轮数", 16, 112, { size: 10, weight: 600 }));
-        ROUND_OPTIONS.forEach((n, i) => {
-            nodes.push(...button(String(n), 66 + i * 22, 98, 20, `cfg-rd-${n}`, state.ui.cfgRounds === n ? "primary" : "neutral", { height: 20, r: 5, size: 9.5 }));
-        });
-        nodes.push(...button("添加公司", 289, 98, 82, "next-step", "primary", { height: 20, r: 5, size: 10 }));
-    } else {
-        nodes.push(...button("添加岗位", 289, 98, 82, "next-step", "primary", { height: 20, r: 5, size: 10 }));
-    }
 
     const items = isCompanies ? state.companies : state.roles;
     const hasFooter = items.length > OPTIONS_PER_PAGE || Boolean(state.ui.cfgMsg?.text);
     drawOptionGrid(nodes, state, items, {
         id: `options-${state.ui.cfgTab}`, top: 126, height: (hasFooter ? FOOTER_Y - 6 : HEIGHT - 10) - 126, spacing: 24, pagerX: 293
     }, (item, i, x, y, w) => {
-        const text = isCompanies ? `${trimStr(item.name, 24)} (${item.rounds}轮)` : trimStr(item, 24);
+        const text = trimStr(item, 24);
         const row = [x, y, w, 20];
         return [
             panel(row, COLOR.button, { r: 5 }),
@@ -855,7 +992,7 @@ function drawConfigMode(nodes, state) {
     return {
         state: "idle",
         label: "常用选项",
-        fields: [{ key: "f1", label: isCompanies ? "公司名称" : "岗位名称", max: 24, multiline: false, value: state.ui.configText }],
+        fields: [{ key: "f1", label: isCompanies ? "公司名称" : "岗位名称", max: 24, multiline: false, value: singleLineValue(state.ui.configText, 24) }],
         // 锚点只有在页面登记了同名动作时才会挂载原生输入框。
         actions: [{ id: "next-step", label: isCompanies ? "添加公司" : "添加岗位" }]
     };
@@ -887,7 +1024,7 @@ function deleteTarget(state, list) {
         }
     }
     if (state.ui.mode === "config") {
-        const company = kind === "company" && state.ui.cfgTab === "companies" && state.companies.some(row => row.name === key);
+        const company = kind === "company" && state.ui.cfgTab === "companies" && state.companies.includes(key);
         const role = kind === "role" && state.ui.cfgTab === "roles" && state.roles.includes(key);
         if (company || role) {
             return { kind, key, name: key, title: company ? "移除常用公司？" : "移除常用岗位？", hint: "已有面试记录会保留。" };
@@ -987,7 +1124,7 @@ function action(input) {
             return render(state);
         }
         if (target.kind === "company") {
-            state.customCompanies = state.customCompanies.filter(company => company.name !== target.key);
+            state.customCompanies = state.customCompanies.filter(company => companyName(company) !== target.key);
             state.removedCompanies.push(target.key);
         } else {
             state.customRoles = state.customRoles.filter(role => role !== target.key);
@@ -996,11 +1133,39 @@ function action(input) {
         state.ui.cfgMsg = { ok: true, text: `已移除「${target.key}」` };
         return render(init({ ...input, storage: snapshot(state) }));
     }
-    if (state.ui.mode === "add" && state.ui.draft.step === 3 && typeof form.f2 === "string") {
-        state.ui.draft.note = noteValue(form.f2);
+    if (state.ui.mode === "add" && state.ui.draft.step === 3) {
+        if (typeof form.f1 === "string") {
+            state.ui.draft.ivInput = singleLineValue(form.f1, 24);
+            state.ui.draft.timeErr = null;
+        }
+        if (typeof form.f2 === "string") {
+            state.ui.draft.note = noteValue(form.f2);
+        }
+    }
+    if (state.ui.mode === "edit-time") {
+        if (typeof form.f1 === "string") {
+            const val = singleLineValue(form.f1, 24);
+            if (state.ui.draft.etTab === "applied") {
+                if (val !== state.ui.draft.appInput) {
+                    state.ui.draft.appInput = val;
+                    state.ui.draft.appliedChanged = true;
+                    state.ui.draft.timeErr = null;
+                }
+            } else if (val !== state.ui.draft.ivInput) {
+                state.ui.draft.ivInput = val;
+                state.ui.draft.scheduleChanged = true;
+                state.ui.draft.timeErr = null;
+                const parsed = parseScheduleInput(val, state, state.ui.draft.ivTime ?? "14:30");
+                if (parsed) {
+                    state.ui.draft.ivDate = parsed.pending ? null : parsed.localDate;
+                    if (!parsed.pending) state.ui.draft.ivTime = parsed.time;
+                }
+            }
+        }
+        if (id === "next-step") id = "save-edit-time";
     }
     if (state.ui.mode === "config") {
-        if (typeof form.f1 === "string") state.ui.configText = trimStr(form.f1, 24);
+        if (typeof form.f1 === "string") state.ui.configText = singleLineValue(form.f1, 24);
         if (id === "next-step") id = state.ui.cfgTab === "companies" ? "cfg-add-co" : "cfg-add-ro";
     }
 
@@ -1019,18 +1184,18 @@ function action(input) {
         if (list[next * RECORDS_PER_PAGE]) state.ui.selectedId = list[next * RECORDS_PER_PAGE].id;
         state.ui.confirmDelete = null;
     } else if (id === "open-add") {
-        const firstCo = state.companies[0];
+        const tomorrow = interviewDateByOffset(state, 1);
         state.ui.mode = "add";
         state.ui.optionPage = 0;
         state.ui.draft = {
-            step: 1, company: firstCo?.name ?? null, rounds: firstCo?.rounds ?? 2,
-            role: state.roles[0] ?? null, ivDayOffset: 1, ivTime: "14:30", ivDur: 60, note: ""
+            step: 1, company: state.companies[0] ?? null, rounds: 2,
+            role: state.roles[0] ?? null, ivDayOffset: 1, ivTime: "14:30", ivDur: 60,
+            ivInput: `${formatYMD(tomorrow)} 14:30`, timeErr: null, note: ""
         };
     } else if (id === "open-config") {
         state.ui.configReturnToAdd = state.ui.mode === "add";
         if (state.ui.configReturnToAdd) state.ui.cfgTab = state.ui.draft.step === 2 ? "roles" : "companies";
         state.ui.configText = "";
-        state.ui.cfgRounds = 2;
         state.ui.cfgMsg = null;
         state.ui.optionPage = 0;
         state.ui.mode = "config";
@@ -1038,9 +1203,8 @@ function action(input) {
         state.ui.mode = state.ui.mode === "config" && state.ui.configReturnToAdd ? "add" : "browse";
         if (state.ui.mode === "add") {
             const draft = state.ui.draft;
-            if (!state.companies.some(company => company.name === draft.company)) {
-                draft.company = state.companies[0]?.name ?? null;
-                draft.rounds = state.companies[0]?.rounds ?? 2;
+            if (!state.companies.includes(draft.company)) {
+                draft.company = state.companies[0] ?? null;
             }
             if (!state.roles.includes(draft.role)) draft.role = state.roles[0] ?? null;
         }
@@ -1059,41 +1223,111 @@ function action(input) {
         const schedule = interviewSchedule(current, state);
         state.ui.mode = "edit-time";
         state.ui.draft = {
+            etTab: "interview",
             appDaysAgo: null,
+            appInput: current.appliedAt || formatYMD(state.localNow),
+            appliedChanged: false,
             ivDate: schedule?.localDate ?? null,
             ivTime: schedule?.time ?? "14:30",
             ivDur: schedule?.duration ?? 60,
-            scheduleChanged: false
+            ivInput: schedule ? `${formatYMD(schedule.localDate)} ${schedule.time}` : (current.startTime || "待约面"),
+            scheduleChanged: false,
+            timeErr: null
         };
+    } else if (id === "et-tab-interview" || id === "et-tab-applied") {
+        state.ui.draft.etTab = id === "et-tab-applied" ? "applied" : "interview";
+        state.ui.draft.timeErr = null;
+    } else if (id === "et-app-same") {
+        const parsedIv = parseScheduleInput(state.ui.draft.ivInput, state, state.ui.draft.ivTime || "14:30");
+        const date = parsedIv ? (parsedIv.pending ? null : parsedIv.localDate) : editInterviewDate(state, current);
+        if (date !== null) {
+            state.ui.draft.appInput = formatYMD(date);
+            state.ui.draft.appDaysAgo = null;
+            state.ui.draft.appliedChanged = true;
+            state.ui.draft.timeErr = null;
+        }
     } else if (id.startsWith("et-app-")) {
-        state.ui.draft.appDaysAgo = Number(id.slice(7)) || 0;
+        const days = Number(id.slice(7)) || 0;
+        state.ui.draft.appDaysAgo = days;
+        state.ui.draft.appInput = formatYMD(interviewDateByOffset(state, -days));
+        state.ui.draft.appliedChanged = true;
+        state.ui.draft.timeErr = null;
     } else if (id.startsWith("et-day-")) {
         const v = id.slice(7);
-        state.ui.draft.ivDate = v === "none" ? null : interviewDateByOffset(state, Number(v));
+        const date = v === "none" ? null : interviewDateByOffset(state, Number(v));
+        const { time } = extractScheduleParts(
+            state.ui.draft.ivInput,
+            state,
+            editInterviewDate(state, current),
+            state.ui.draft.ivTime || "14:30"
+        );
+        state.ui.draft.ivDate = date;
+        state.ui.draft.ivTime = time;
+        state.ui.draft.ivInput = date === null ? "待约面" : `${formatYMD(date)} ${time}`;
         state.ui.draft.scheduleChanged = true;
+        state.ui.draft.timeErr = null;
     } else if (id.startsWith("et-time-")) {
-        state.ui.draft.ivTime = id.slice(8).replace("-", ":");
+        const time = id.slice(8).replace("-", ":");
+        const { date } = extractScheduleParts(
+            state.ui.draft.ivInput,
+            state,
+            editInterviewDate(state, current),
+            time
+        );
+        const nextDate = date !== null ? date : interviewDateByOffset(state, 0);
+        state.ui.draft.ivDate = nextDate;
+        state.ui.draft.ivTime = time;
+        state.ui.draft.ivInput = `${formatYMD(nextDate)} ${time}`;
         state.ui.draft.scheduleChanged = true;
+        state.ui.draft.timeErr = null;
     } else if (id.startsWith("et-dur-")) {
         state.ui.draft.ivDur = Number(id.slice(7)) || 60;
         state.ui.draft.scheduleChanged = true;
+        state.ui.draft.timeErr = null;
     } else if (id === "save-edit-time" && state.ui.mode === "edit-time" && current) {
         const d = state.ui.draft;
-        if (d.appDaysAgo != null) current.appliedAt = formatYMD(state.localNow - d.appDaysAgo * DAY_MS);
+        let nextApplied = null;
+        if (d.appliedChanged || d.appDaysAgo != null) {
+            if (typeof d.appInput === "string") {
+                const parsedApp = parseDateInput(d.appInput, state);
+                if (!parsedApp) {
+                    d.etTab = "applied";
+                    d.timeErr = "投递日期格式有误，如 2026-08-15";
+                    return render(state);
+                }
+                nextApplied = parsedApp.ymd;
+            } else if (d.appDaysAgo != null) {
+                nextApplied = formatYMD(state.localNow - d.appDaysAgo * DAY_MS);
+            }
+        }
+        let nextStart = null;
+        let nextEnd = null;
         if (d.scheduleChanged) {
-            const date = editInterviewDate(state, current);
-            current.startTime = date === null ? "待约面" : `${formatYMD(date)} ${d.ivTime}`;
-            current.endTime = date === null ? "" : addMinutesToTime(d.ivTime, d.ivDur);
+            if (typeof d.ivInput === "string") {
+                const parsedIv = parseScheduleInput(d.ivInput, state, d.ivTime || "14:30");
+                if (!parsedIv) {
+                    d.etTab = "interview";
+                    d.timeErr = "面试时间格式有误，如 2026-08-15 14:30";
+                    return render(state);
+                }
+                nextStart = parsedIv.pending ? "待约面" : parsedIv.text;
+                nextEnd = parsedIv.pending ? "" : addMinutesToTime(parsedIv.time, d.ivDur || 60);
+            } else {
+                const date = editInterviewDate(state, current);
+                nextStart = date === null ? "待约面" : `${formatYMD(date)} ${d.ivTime}`;
+                nextEnd = date === null ? "" : addMinutesToTime(d.ivTime, d.ivDur);
+            }
+        }
+        if (nextApplied !== null) current.appliedAt = nextApplied;
+        if (nextStart !== null) {
+            current.startTime = nextStart;
+            current.endTime = nextEnd;
         }
         current.updatedAt = state.now;
         state.ui.mode = "browse";
     } else if (id.startsWith("pick-co-")) {
         const c = state.companies[Number(id.slice(8))];
-        if (c) {
-            state.ui.draft.company = c.name;
-            // 选中常用公司时带入默认轮数，下一步还可以单独调整。
-            state.ui.draft.rounds = c.rounds;
-        }
+        if (c) state.ui.draft.company = c;
     } else if (id.startsWith("pick-ro-")) {
         const r = state.roles[Number(id.slice(8))];
         if (r) state.ui.draft.role = r;
@@ -1107,13 +1341,42 @@ function action(input) {
         state.ui.optionPage = 0;
     } else if (id === "add-step-3" && state.roles.length) {
         state.ui.draft.step = 3;
+        state.ui.draft.timeErr = null;
     } else if (id.startsWith("add-day-")) {
         const v = id.slice(8);
-        state.ui.draft.ivDayOffset = v === "none" ? null : Number(v);
+        state.ui.draft.timeErr = null;
+        if (v === "none") {
+            state.ui.draft.ivDayOffset = null;
+            state.ui.draft.ivInput = "待约面";
+        } else {
+            const offset = Number(v);
+            const { time } = extractScheduleParts(
+                state.ui.draft.ivInput,
+                state,
+                interviewDateByOffset(state, offset),
+                state.ui.draft.ivTime || "14:30"
+            );
+            state.ui.draft.ivDayOffset = offset;
+            state.ui.draft.ivTime = time;
+            state.ui.draft.ivInput = `${formatYMD(interviewDateByOffset(state, offset))} ${time}`;
+        }
     } else if (id.startsWith("add-time-")) {
-        state.ui.draft.ivTime = id.slice(9).replace("-", ":");
+        const time = id.slice(9).replace("-", ":");
+        const offset = state.ui.draft.ivDayOffset ?? 0;
+        const { date } = extractScheduleParts(
+            state.ui.draft.ivInput,
+            state,
+            interviewDateByOffset(state, offset),
+            time
+        );
+        const nextDate = date !== null ? date : interviewDateByOffset(state, offset);
+        if (date === null) state.ui.draft.ivDayOffset = offset;
+        state.ui.draft.ivTime = time;
+        state.ui.draft.ivInput = `${formatYMD(nextDate)} ${time}`;
+        state.ui.draft.timeErr = null;
     } else if (id.startsWith("add-dur-")) {
         state.ui.draft.ivDur = Number(id.slice(8)) || 60;
+        state.ui.draft.timeErr = null;
     } else if (id === "next-step" && state.ui.mode === "add" && state.ui.draft.step === 3) {
         const d = state.ui.draft;
         if (!d.company || !d.role) {
@@ -1121,18 +1384,33 @@ function action(input) {
             state.ui.optionPage = 0;
             return render(state);
         }
-        const hasDate = d.ivDayOffset !== null && d.ivDayOffset !== undefined;
-        const startTime = hasDate ? `${formatYMD(state.localNow + d.ivDayOffset * DAY_MS)} ${d.ivTime || "14:30"}` : "待约面";
-        const endTime = hasDate ? addMinutesToTime(d.ivTime || "14:30", d.ivDur || 60) : "";
+        let startTime = "待约面";
+        let endTime = "";
+        let appliedAt = formatYMD(state.localNow);
+        if (typeof d.ivInput === "string") {
+            const parsed = parseScheduleInput(d.ivInput, state, d.ivTime || "14:30");
+            if (!parsed) {
+                d.timeErr = "时间格式有误，如 2026-08-15 14:30";
+                return render(state);
+            }
+            if (!parsed.pending) {
+                startTime = parsed.text;
+                endTime = addMinutesToTime(parsed.time, d.ivDur || 60);
+                if (parsed.localDate < interviewDateByOffset(state, 0)) appliedAt = parsed.ymd;
+            }
+        } else if (d.ivDayOffset !== null && d.ivDayOffset !== undefined) {
+            startTime = `${formatYMD(state.localNow + d.ivDayOffset * DAY_MS)} ${d.ivTime || "14:30"}`;
+            endTime = addMinutesToTime(d.ivTime || "14:30", d.ivDur || 60);
+        }
         const newRec = {
-            id: "r_" + state.now,
+            id: nextRecordId(state),
             company: d.company,
             role: d.role,
             totalTechRounds: d.rounds || 2,
             techPassed: 0,
             status: "流程中",
             group: "active",
-            appliedAt: formatYMD(state.localNow),
+            appliedAt,
             startTime,
             endTime,
             note: noteValue(d.note),
@@ -1154,21 +1432,20 @@ function action(input) {
         state.ui.optionPage = 0;
     } else if (id === "previous-option-page" || id === "next-option-page") {
         state.ui.optionPage = Math.max(0, state.ui.optionPage + (id === "next-option-page" ? 1 : -1));
-    } else if (id.startsWith("cfg-rd-")) {
-        state.ui.cfgRounds = rounds(id.slice(7));
     } else if (id === "cfg-add-co" && state.ui.mode === "config") {
         const raw = state.ui.configText.trim();
-        if (!raw || state.companies.some(company => company.name === raw)) {
+        if (!raw || state.companies.includes(raw)) {
             state.ui.cfgMsg = { ok: false, text: raw ? `「${raw}」已存在` : "请输入公司名称" };
             return render(state);
         }
         state.removedCompanies = state.removedCompanies.filter(x => x !== raw);
-        state.customCompanies = state.customCompanies.filter(c => c.name !== raw);
-        state.customCompanies.push({ name: raw, rounds: state.ui.cfgRounds });
+        state.customCompanies = state.customCompanies.filter(c => companyName(c) !== raw);
+        state.customCompanies.push(raw);
         state.ui.configText = "";
         state.ui.cfgMsg = { ok: true, text: `已添加公司「${raw}」` };
-        state.ui.optionPage = Math.floor(state.companies.length / OPTIONS_PER_PAGE);
-        return render(init({ ...input, storage: snapshot(state) }));
+        const nextState = init({ ...input, storage: snapshot(state) });
+        nextState.ui.optionPage = Math.floor(Math.max(0, nextState.companies.indexOf(raw)) / OPTIONS_PER_PAGE);
+        return render(nextState);
     } else if (id === "cfg-add-ro" && state.ui.mode === "config") {
         const raw = state.ui.configText.trim();
         if (!raw || state.roles.includes(raw)) {
@@ -1179,12 +1456,13 @@ function action(input) {
         if (!state.customRoles.includes(raw)) state.customRoles.push(raw);
         state.ui.configText = "";
         state.ui.cfgMsg = { ok: true, text: `已添加岗位「${raw}」` };
-        state.ui.optionPage = Math.floor(state.roles.length / OPTIONS_PER_PAGE);
-        return render(init({ ...input, storage: snapshot(state) }));
+        const nextState = init({ ...input, storage: snapshot(state) });
+        nextState.ui.optionPage = Math.floor(Math.max(0, nextState.roles.indexOf(raw)) / OPTIONS_PER_PAGE);
+        return render(nextState);
     } else if (state.ui.mode === "config" && (id.startsWith("cfg-del-co-") || id.startsWith("cfg-del-ro-"))) {
         const index = Number(id.slice(11));
         const company = id.startsWith("cfg-del-co-");
-        const key = company ? state.companies[index]?.name : state.roles[index];
+        const key = company ? state.companies[index] : state.roles[index];
         if (key) state.ui.confirmDelete = { kind: company ? "company" : "role", key };
     } else if (id === "cfg-reset") {
         state.customCompanies = [];
@@ -1214,9 +1492,11 @@ function action(input) {
         state.ui.tab = "active";
     } else if (id === "rounds-inc" && current?.group === "active") {
         current.totalTechRounds = rounds(rounds(current.totalTechRounds) + 1);
+        current.updatedAt = state.now;
     } else if (id === "rounds-dec" && current?.group === "active") {
         current.totalTechRounds = Math.max(1, current.techPassed || 0, rounds(current.totalTechRounds) - 1);
-    } else if (id === "advance" && current) {
+        current.updatedAt = state.now;
+    } else if (id === "advance" && current?.group === "active") {
         if (current.status === "HR 面") {
             current.status = "Offer";
             current.group = "ended";
@@ -1231,10 +1511,10 @@ function action(input) {
             }
         }
         current.updatedAt = state.now;
-    } else if (id === "jump-hr" && current) {
+    } else if (id === "jump-hr" && current?.group === "active") {
         current.status = "HR 面";
         current.updatedAt = state.now;
-    } else if (id === "fail" && current) {
+    } else if (id === "fail" && current?.group === "active") {
         if (current.status === "HR 面") {
             current.status = "HR 面挂";
         } else {

@@ -6,7 +6,7 @@
   "id": "hxv1999.minesweeper",
   "name": "扫雷",
   "author": "少年如故<@Hxv1999>",
-  "version": "1.1.9",
+  "version": "1.4.3",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",

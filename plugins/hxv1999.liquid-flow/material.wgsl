@@ -179,6 +179,12 @@ fn material(i : MaterialIn) -> vec4<f32> {
     let surface = mix(0.86, 1.0, frame.motion.y);
     col = mix(col, col * vec3<f32>(0.94, 0.97, 1.05) + vec3<f32>(0.004, 0.006, 0.012), 0.55 * surface);
 
+    // 背景压暗：底色越亮压得越多，给上方由宿主绘制的文字留出对比度；暗壁纸几乎不变，保留通透感。
+    // param(7) = 「背景压暗」强度，0 即关闭（回到 1.0.0 的原始观感）。
+    let dim_k = clamp(param(7), 0.0, 1.0);
+    let bg_bright = smoothstep(0.32, 0.82, dot(col, LD_LUMA));
+    col *= 1.0 - 0.58 * dim_k * (0.34 + 0.66 * bg_bright);
+
     // 流动焦散：三团液体交汇处出现蓝紫色流光，速度越快越明显。
     let glow = param(4) * (0.45 + 0.55 * min(speed, 1.0));
     let caustic = pow(clamp(field, 0.0, 1.0), 1.7);

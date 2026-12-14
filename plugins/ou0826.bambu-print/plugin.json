@@ -3,7 +3,7 @@
   "name": "拓竹打印进度",
   "titleAccent": "进度",
   "author": "ou0826",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -20,6 +20,7 @@
   "permissions": {
     "source.read": "loopback"
   },
+  "loopbackDefaultUrl": "http://127.0.0.1:39778/status",
   "settings": [],
   "statusLayout": {
     "components": [
