@@ -2,6 +2,6 @@
   "now": 1795742309381,
   "settings": {
     "title": "工作台",
-    "links": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"坏网址\",\"url\":\"not a url\",\"since\":\"2026-11-05\"},{\"name\":\"知乎\",\"url\":\"zhihu.com\",\"since\":\"2026-11-26\"}]"
+    "links": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"坏网址\",\"url\":\"not a url\",\"since\":\"2026-11-01\"},{\"name\":\"知乎\",\"url\":\"zhihu.com\",\"since\":\"2026-11-01\"}]"
   }
 }

@@ -3,7 +3,7 @@
   "name": "快捷网址",
   "titleAccent": "网址",
   "author": "Tonytang",
-  "version": "1.0.0",
+  "version": "1.1.2",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -20,7 +20,12 @@
   "dataVersion": 1,
   "permissions": {},
   "network": {
-    "hosts": ["github.com", "www.bilibili.com", "www.zhihu.com", "www.baidu.com"]
+    "hosts": [
+      "github.com",
+      "www.bilibili.com",
+      "www.zhihu.com",
+      "www.baidu.com"
+    ]
   },
   "refreshSeconds": 60,
   "navigationIcon": {
@@ -30,32 +35,32 @@
   "settings": [
     {
       "key": "title",
-      "label": "页面名称",
+      "label": "页面名称（必填，最多 12 个字）",
       "type": "text",
       "default": "常用网址"
     },
     {
       "key": "links",
-      "label": "站点",
+      "label": "站点（网址最多 80 个字符）",
       "type": "list",
-      "default": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"B 站\",\"url\":\"https://www.bilibili.com\",\"since\":\"2026-11-20\"}]",
+      "default": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-01-01\"},{\"name\":\"B 站\",\"url\":\"https://www.bilibili.com\",\"since\":\"2026-01-01\"}]",
       "maxItems": 8,
       "item": [
         {
           "key": "name",
-          "label": "名字",
+          "label": "名字（必填，最多 24 个字）",
           "type": "text",
           "default": "站点"
         },
         {
           "key": "url",
-          "label": "网址",
+          "label": "网址（必填，最多 80 个字符；太长请用短链接）",
           "type": "text",
           "default": "https://example.com"
         },
         {
           "key": "since",
-          "label": "收藏日期",
+          "label": "收藏日期（按 2026-01-01 填写；留默认就从今天算）",
           "type": "date",
           "default": "2026-01-01"
         }
@@ -63,37 +68,47 @@
     },
     {
       "key": "open_github",
-      "label": "GitHub 可一键打开",
+      "label": "GitHub 可一键打开（关掉则点一下只复制网址）",
       "type": "switch",
       "default": "true"
     },
     {
       "key": "open_bilibili",
-      "label": "B 站可一键打开",
+      "label": "B 站可一键打开（关掉则点一下只复制网址）",
       "type": "switch",
       "default": "true"
     },
     {
       "key": "open_zhihu",
-      "label": "知乎可一键打开",
+      "label": "知乎可一键打开（关掉则点一下只复制网址）",
       "type": "switch",
       "default": "true"
     },
     {
       "key": "open_baidu",
-      "label": "百度可一键打开",
+      "label": "百度可一键打开（关掉则点一下只复制网址）",
       "type": "switch",
       "default": "true"
     }
   ],
   "statusLayout": {
     "components": [
-      { "type": "state" },
-      { "type": "summary" },
-      { "type": "canvas" },
-      { "type": "list" },
-      { "type": "text" }
+      {
+        "type": "state"
+      },
+      {
+        "type": "summary"
+      },
+      {
+        "type": "canvas"
+      },
+      {
+        "type": "text"
+      }
     ],
-    "style": { "accent": "#C4703F", "surface": "card" }
+    "style": {
+      "accent": "#C4703F",
+      "surface": "card"
+    }
   }
 }

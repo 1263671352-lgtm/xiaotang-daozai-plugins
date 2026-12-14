@@ -1,0 +1,12 @@
+{
+  "now": 1795742309381,
+  "settings": {
+    "title": "工作台",
+    "open_github": "false",
+    "links": "[{\"name\":\"GitHub\",\"url\":\"https://github.com\",\"since\":\"2026-11-01\"},{\"name\":\"B 站\",\"url\":\"https://www.bilibili.com\",\"since\":\"2026-11-20\"}]"
+  },
+  "storage": {
+    "selected": "u:https://github.com",
+    "since": "2026-11-01"
+  }
+}
