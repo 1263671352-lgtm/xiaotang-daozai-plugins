@@ -219,8 +219,14 @@ function compute(input) {
       entries[String(selected)] = { n: current ? current.n : "", m: true, e: curEmoji };
     }
   } else if (id === "delete") {
-    if (entryAt(entries, selected)) delete entries[String(selected)];
-    else problem = "这天没有记录";
+    // 只删除「记下的内容」，表情与正常标记属于独立状态，删除时原样保留
+    var delEntry = entryAt(entries, selected);
+    var delMark = !!delEntry && (delEntry.m === true || delEntry.m === 1);
+    var delEmoji = delEntry && delEntry.e >= 0 && delEntry.e < EMOJIS.length ? delEntry.e : -1;
+    if (!delEntry) problem = "这天没有记录";
+    else if (!delEntry.n) problem = "这天没有记下内容";
+    else if (delMark || delEmoji >= 0) entries[String(selected)] = { n: "", m: delMark, e: delEmoji };
+    else delete entries[String(selected)];
   } else {
     var emojiMatch = /^emoji_(\d+)$/.exec(id);
     if (emojiMatch) {
@@ -314,6 +320,43 @@ function hoverHint(entry) {
   }
   if (!bits.length) return null;
   return { hint: bits.join("·") };
+}
+
+// 卡片定位：靠边的列把卡片整体放到该列左侧或右侧（取空间较大一侧，与日期格留 2px 水平间隙）；
+// 中间几列左右都太窄，改放到当前日期所在行的下方（下方不够则上方），保持全宽 355。
+// 最后一行下方已没有足够空间，所有列一律改为左右避让，不压缩卡片高度也不放到上方。
+// 这样「当天的日期」始终完整可见，卡片也不会被挤成矮条。
+function cardPlacement(state, offset) {
+  var CARD_TOP = 140;
+  var CARD_H = 148;
+  var CARD_W = 355;
+  var CANVAS_RIGHT = 379;
+  var CARD_BOTTOM = 296;
+  var SIDE_MIN_W = 240;
+  var d = clamp(state.selected - state.firstIdx + 1, 1, state.span);
+  var col = (offset + d - 1) % 7;
+  var row = Math.floor((offset + d - 1) / 7);
+  var lastRow = Math.floor((offset + state.span - 1) / 7);
+  var cellX = LEFT + col * (CELL_W + CELL_GAP);
+  var cellY = GRID_TOP + row * (ROW_H + ROW_GAP);
+  var leftW = cellX - 2 - LEFT;
+  var rightX = cellX + CELL_W + 2;
+  var rightW = CANVAS_RIGHT - rightX;
+  var sideW = Math.max(leftW, rightW);
+  if (row >= lastRow || sideW >= SIDE_MIN_W) {
+    var useRight = rightW >= leftW;
+    return { x: useRight ? rightX : LEFT, w: sideW, top: CARD_TOP, h: CARD_H, mode: "side" };
+  }
+  // 中间列：垂直避让，优先放在该行下方；下方空间不足以容纳可读卡片时放到上方
+  var belowTop = cellY + ROW_H + 2;
+  var belowSpace = CARD_BOTTOM - belowTop;
+  var aboveSpace = (cellY - 2) - GRID_TOP;
+  if (belowSpace >= 74) {
+    var belowH = Math.min(CARD_H, belowSpace);
+    return { x: LEFT, w: CARD_W, top: belowTop, h: belowH, mode: "below" };
+  }
+  var aboveH = Math.min(CARD_H, Math.max(74, aboveSpace));
+  return { x: LEFT, w: CARD_W, top: cellY - 2 - aboveH, h: aboveH, mode: "above" };
 }
 
 function buildCanvas(state) {
@@ -441,6 +484,15 @@ function buildCanvas(state) {
   // 悬停气泡会把表情名截成「微…」，完整状态由卡片状态行与正文承载
   // 右上角「× 收起」可关闭；再点当前日期则开/关切换，收起后仍能点开。正文不设 hit，点按可穿透到日期格
   // 正文完整画进带 clip 的纵向滚动分组，卡片内可滚动查看全文，不再截断加省略号
+  // 靠边列左右避让、中间列上下避让，卡片与「当天的日期」格始终不相交，中间列仍保持全宽
+  var pvCard = cardPlacement(state, offset);
+  var pvX = pvCard.x;
+  var pvW = pvCard.w;
+  var pvTop = pvCard.top;
+  var pvH = pvCard.h;
+  var pvPad = 16;
+  var pvInner = pvW - pvPad * 2;
+  var pvPerLine = Math.max(8, Math.floor(pvInner / 12));
   if (state.showCard) {
     var pvEntry = entryAt(state.entries, state.selected);
     var pvChars = pvEntry ? Array.from(pvEntry.n || "") : [];
@@ -449,18 +501,18 @@ function buildCanvas(state) {
     if (pvEntry && pvEntry.e >= 0 && pvEntry.e < EMOJIS.length) pvBits.push(EMOJI_NAMES[pvEntry.e]);
     if (pvChars.length) pvBits.push("共 " + pvChars.length + " 字");
 
-    nodes.push({ rect: [16, 140, 355, 148], r: 10, fill: "$card", shadow: "lg" });
-    nodes.push({ text: shortDate(state.selected) + " · 当天小事", at: [32, 166], size: 13, weight: 700, fill: "$text" });
-    nodes.push({ rect: [310, 146, 55, 24], r: 6, fill: "$track", hit: { action: "close_card" } });
-    nodes.push({ text: "× 收起", at: [337.5, 162], size: 11, align: "center", fill: "$muted" });
+    nodes.push({ rect: [pvX, pvTop, pvW, pvH], r: 10, fill: "$card", shadow: "lg" });
+    nodes.push({ text: shortDate(state.selected) + " · 当天小事", at: [pvX + pvPad, pvTop + 26], size: pvW >= 260 ? 13 : 11, weight: 700, fill: "$text", max_width: pvInner });
+    nodes.push({ rect: [pvX + pvW - 61, pvTop + 6, 55, 24], r: 6, fill: "$track", hit: { action: "close_card" } });
+    nodes.push({ text: "× 收起", at: [pvX + pvW - 33.5, pvTop + 22], size: 11, align: "center", fill: "$muted" });
 
-    var pvClip = [32, 196, 323, 84];
+    var pvClip = [pvX + pvPad, pvTop + 56, pvInner, pvH - 64];
     var pvLineH = 20;
     var pvLines = [];
     var pvRest = pvChars.slice();
     while (pvRest.length) {
-      pvLines.push(pvRest.slice(0, 26).join(""));
-      pvRest = pvRest.slice(26);
+      pvLines.push(pvRest.slice(0, pvPerLine).join(""));
+      pvRest = pvRest.slice(pvPerLine);
     }
     // 只贴表情或只标记的日期没有备注正文，补一行完整说明，避免出现空卡片
     if (!pvLines.length) {
@@ -474,10 +526,10 @@ function buildCanvas(state) {
     }
     var pvContentH = pvLines.length * pvLineH + 12;
     var pvScrollable = pvContentH > pvClip[3];
-    nodes.push({ text: pvBits.join(" · "), at: [32, 185], size: 11, fill: "#D6A183" });
+    nodes.push({ text: pvBits.join(" · "), at: [pvX + pvPad, pvTop + 45], size: 11, fill: "#D6A183", max_width: pvInner });
     var pvBody = [];
     for (var pli = 0; pli < pvLines.length; pli++) {
-      pvBody.push({ text: pvLines[pli], at: [32, 208 + pli * pvLineH], size: 12, fill: "$text", max_width: 323 });
+      pvBody.push({ text: pvLines[pli], at: [pvX + pvPad, pvTop + 68 + pli * pvLineH], size: 12, fill: "$text", max_width: pvInner });
     }
     var pvGroup = { id: "note-card-body-" + state.selected, group: pvBody, clip: pvClip };
     if (pvScrollable) pvGroup.scroll = { axis: "y", content: pvContentH };
