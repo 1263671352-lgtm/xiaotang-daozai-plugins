@@ -1,0 +1,21 @@
+{
+  "id": "keyywang1.token-monitor-usage",
+  "name": "Token 用量",
+  "author": "keyywang1",
+  "version": "1.1.1",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": ["status.page", "status.canvas", "island.pinned", "timer"],
+  "dataVersion": 1,
+  "permissions": { "source.read": "file" },
+  "refreshSeconds": 60,
+  "settings": [],
+  "navigationIcon": { "path": "M5 18V12 M12 18V6 M19 18V9", "background": "#427ADC" },
+  "statusLayout": {
+    "components": [{ "type": "canvas" }],
+    "style": { "accent": "#5B9DFF", "density": "compact", "surface": "plain" }
+  }
+}
