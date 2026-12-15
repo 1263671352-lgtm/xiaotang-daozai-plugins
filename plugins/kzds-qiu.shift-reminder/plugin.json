@@ -1,0 +1,46 @@
+{
+  "id": "kzds-qiu.shift-reminder",
+  "name": "上下班打卡提醒",
+  "author": "kzds-qiu",
+  "version": "1.8.3",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "titleAccent": "提醒",
+  "capabilities": ["status.page", "status.canvas", "action", "settings", "storage", "timer", "notice", "island.pinned"],
+  "permissions": {},
+  "dataVersion": 1,
+  "refreshSeconds": 60,
+  "statusLayout": {
+    "components": [{"type": "canvas"}, {"type": "fields"}, {"type": "actions"}],
+    "canvasFields": [
+      {"key": "hour", "rect": [154, 74, 38, 30], "placeholder": "00"},
+      {"key": "minute", "rect": [211, 74, 38, 30], "placeholder": "00"},
+      {"key": "delay", "rect": [139, 80, 70, 30]}
+    ],
+    "style": {"accent": "#5899FF", "density": "compact", "surface": "plain"}
+  },
+  "settings": [
+    {"key": "weekdays", "label": "每周工作日", "type": "weekdays", "default": "1,2,3,4,5"},
+    {"key": "exceptions", "label": "调休与补班（同日取最后一条）", "type": "list", "default": "[]", "maxItems": 20,
+      "item": [
+        {"key": "date", "label": "日期（YYYY-MM-DD）", "type": "text", "default": "YYYY-MM-DD"},
+        {"key": "kind", "label": "安排", "type": "choice", "default": "work",
+          "choices": [{"value": "work", "label": "补班"}, {"value": "rest", "label": "调休"}]}
+      ]
+    },
+    {"key": "start", "label": "最晚到岗", "type": "time", "default": "10:00"},
+    {"key": "lunch_start", "label": "午休开始", "type": "time", "default": "12:00"},
+    {"key": "lunch_end", "label": "午休结束", "type": "time", "default": "14:00"},
+    {"key": "end", "label": "下班提醒", "type": "time", "default": "19:00"},
+    {"key": "lead", "label": "上班提前提醒", "type": "number", "default": "10", "min": 0, "max": 60, "step": 1, "unit": "分钟"},
+    {"key": "repeat", "label": "未回应补提醒间隔", "type": "number", "default": "5", "min": 2, "max": 60, "step": 1, "unit": "分钟"},
+    {"key": "snooze", "label": "稍后提醒间隔", "type": "number", "default": "5", "min": 2, "max": 60, "step": 1, "unit": "分钟"},
+    {"key": "overtime", "label": "每轮加班提醒间隔", "type": "number", "default": "30", "min": 2, "max": 360, "step": 1, "unit": "分钟"},
+    {"key": "late_enabled", "label": "加班后次日晚到（在岛上编辑规则）", "type": "switch", "default": "false"},
+    {"key": "china_calendar", "label": "使用中国节假日及补班（2026–2027）", "type": "switch", "default": "true"},
+    {"key": "work_pin", "label": "收起时显示已工作时长（需开启下方常驻）", "type": "switch", "default": "false"}
+  ]
+}
