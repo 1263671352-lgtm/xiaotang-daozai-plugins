@@ -32,5 +32,6 @@
   "zhongzhuojun.service": "在岛仔状态页查看 Linux 和 macOS 设备的性能。需在 Windows 端用 Node.js 启动配套采集器，并配置 OpenSSH。采集器仅监听本机，提供性能及进程读数。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/66873649813c959caa5f30da60af2f374d3036ff/plugins/zhongzhuojun.service/README.md",
   "dearjackguan.codex-reset": "查看 Codex 额度重置预告、最近一次重置和近 90 天统计。数据来自 AIHOT 社区监测，不读取个人账户额度。",
   "mchose.g98v3-battery": "在状态页和岛上常驻位查看鼠标、键盘的电量和充电状态，电量低于 20% 时提醒。需另行启动本机读取服务，并在插件详情中授权数据源。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/f4f5cb210fd22c3c8a8ec5cbc6345b2f28cf7009/plugins/mchose.g98v3-battery/README.md",
-  "keyywang1.token-monitor-usage": "需先配置兼容的 JSON 快照，Token Monitor 原版不会自动导出。常驻显示统计日和累计 Token 用量，展开可看各工具明细。"
+  "keyywang1.token-monitor-usage": "需先配置兼容的 JSON 快照，Token Monitor 原版不会自动导出。常驻显示统计日和累计 Token 用量，展开可看各工具明细。",
+  "yzq.codextask": "显示 Codex 任务进度、Token 用量趋势和额度重置日历。任务数据需要另行运行只读桥接；额度共享或点击启动桥接须在岛仔单独授权，集市包不含桥接与原生助手。安装及升级说明：https://github.com/Renly1994/xiaotang-daozai-plugins/blob/21c21a0ca7f0b8876606cc5b6cb1a761d996474f/plugins/yzq.codextask/README.md"
 }
