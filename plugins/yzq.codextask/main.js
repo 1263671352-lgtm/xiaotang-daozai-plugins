@@ -2,9 +2,9 @@
  * 岛仔 QuickJS 调用 refresh；Node 桥接需手动启动、Ctrl+C 停止：
  * node main.js --bridge
  * 可选 --home <Codex目录> --port <端口>，默认 CODEX_HOME 或 ~/.codex。
- * 仅只读 sessions 最近八个UTC日期目录最多32个会话，不读取 auth.json。
+ * 只读 sessions 最近八天和收到新写入的历史会话，合计最多 32 个文件，不读取 auth.json。
  * 只返回状态、计划计数、Token统计、项目目录末段和额度快照，不返回消息或工具参数。
- * 授权完整地址 http://127.0.0.1:17863/codex 。额度来自日志，不主动查询账户。
+ * 预填 http://127.0.0.1:17863/codex 。额度优先用岛仔已授权快照，插件不访问账户凭据。
  */
 function num(v) { return typeof v === "number" && isFinite(v); }
 function clean(v, n) { return String(v || "").replace(/[\x00-\x1f]/g, " ").slice(0, n); }
@@ -78,7 +78,7 @@ function spinningNodes(x, y, id) {
     ];
 }
 function isRunning(task, now) {
-    return task.status === "running" && num(task.updatedAt) && now - task.updatedAt <= 600000;
+    return task.status === "running" && num(task.updatedAt) && task.updatedAt <= now + 60000 && now - task.updatedAt <= (task.native ? 7200000 : 600000);
 }
 // 同一会话可能有多份日志快照；只保留最新状态，避免绘图节点ID重复。
 function uniqueTasks(tasks) {
@@ -90,40 +90,40 @@ function uniqueTasks(tasks) {
     });
     return Object.keys(latest).map(function(id){return latest[id];});
 }
-function completionNotice(old, snapshot, tasks, settings, now, warning, supportsCodexNotice) {
-    var seen = old.completionSeen || {}, nextSeen = {}, pending = Array.isArray(old.pendingNotices) ? old.pendingNotices.slice() : [];
+function completionNotice(old, snapshot, tasks, settings, now, warning, feed) {
+    var seen = old.completionSeen || {}, nextSeen = Object.create(null), pending = [];
     var enabled = String(settings["notify-complete"]) !== "false";
-    // 首次读取只建立基线。离线缓存、无效响应不产生新的完成事件。
+    // 游标以桥接读到事件的顺序前进。日志事件时间可能比上一次刷新时间早。
+    var before=old.snapshot,filter=String(settings.project||'').trim().toLowerCase();
+    function matches(p){return !filter||filter==='*'||String(p.project||'').toLowerCase().indexOf(filter)>=0;}
+    if(!warning&&before&&enabled&&feed){
+        var contiguous=before.completionEpoch===feed.epoch&&num(before.completionCursor)&&feed.cursor>=before.completionCursor;
+        var count=contiguous?feed.cursor-before.completionCursor:feed.events.length;
+        feed.events.slice(Math.max(0,feed.events.length-count)).forEach(function(e){
+            if(!e||!e.id||!num(e.at)||e.at>now+60000||!matches(e))return;
+            if(!contiguous&&(e.at<=before.observedAt||e.at<=(seen[e.id]||0)))return;
+            if(!pending.some(function(p){return p.id===e.id&&p.at===e.at;}))
+                pending.push({id:clean(e.id,64),at:e.at,project:clean(e.project,32)});
+        });
+    }
+    // 首次读取只建立基线。旧桥接没有事件队列，按会话的完成时间兼容。
     snapshot.tasks.forEach(function (t) {
         var at = num(t.completedAt) ? t.completedAt : 0;
         var previous = num(seen[t.id]) ? seen[t.id] : 0;
         nextSeen[t.id] = Math.max(previous, at);
-        if (!warning && old.snapshot && enabled && at > previous && at > old.snapshot.observedAt && at <= now + 60000
+        // Hooks 在下一轮仍携带上轮 completedAt。已恢复运行时只推进游标，不再补弹上轮通知。
+        if (snapshot.native && t.status !== 'completed') return;
+        if (!feed && !warning && before && enabled && at > previous && at <= now + 60000
+            && (at > before.observedAt || (at >= before.observedAt-60000 && Array.isArray(before.tasks) && before.tasks.some(function(b){return b.id===t.id&&(b.status==='running'||b.status==='waiting');})))
             && tasks.some(function (match) { return match.id === t.id; })) {
             pending.push({ id: t.id, at: at, project: t.project });
         }
     });
     if (warning) nextSeen = seen;
-    if (!enabled) pending = [];
-    // 合并同一轮完成事件，遵守宿主每60秒一条的限制。
-    var notice = null, lastNoticeAt = old.lastNoticeAt || 0;
-    pending = pending.filter(function (p) { return num(p.at) && now - p.at <= 3600000; }).slice(-32);
-    if (!warning && pending.length && now - lastNoticeAt >= 60000) {
-        var ids = pending.map(function (p) { return p.id + ":" + p.at; }).sort().join("|");
-        var hash = 2166136261;
-        for (var i = 0; i < ids.length; i++) hash = Math.imul(hash ^ ids.charCodeAt(i), 16777619) >>> 0;
-        notice = { id: "codex-complete-" + hash.toString(16) + "-" + Math.max.apply(null, pending.map(function (p) { return p.at; })),
-            title: pending.length === 1 ? "Codex 任务完成" : "Codex " + pending.length + " 项任务完成",
-            body: clean(pending.slice(0, 3).map(function (p) { return p.project || "Codex"; }).join("、") + (pending.length > 3 ? "等" : "") + "：任务已完成", 120) };
-        // 单项提醒打开该会话；合并提醒明确打开最近完成的那一项。
-        var target=pending.slice().sort(function(a,b){return b.at-a.at;})[0];
-        if((supportsCodexNotice===true||String(settings["legacy-codex-notice"])==="true")&&target&&(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target.id)||/^thr_[a-z0-9_-]{3,60}$/i.test(target.id))){
-            notice.codexThreadId=target.id;
-            if(pending.length>1)notice.body=clean(notice.body+'；查看最近完成的会话',120);
-        }
-        pending = []; lastNoticeAt = now;
-    }
-    return { notice: notice, completionSeen: nextSeen, pendingNotices: pending, lastNoticeAt: lastNoticeAt };
+    // 常驻提示与弹窗共用本轮新读到的完成事件。
+    var fresh=enabled&&!warning?pending.filter(function(p){return num(p.at)&&now-p.at<=3600000;}):[];
+    var latest=fresh.reduce(function(last,p){return !last||p.at>last.at?p:last;},null);
+    return {completionSeen:nextSeen,count:fresh.length,latest:latest};
 }
 function taskState(task, now, offline) {
     if (offline && task.status === 'running') return { text: '状态待确认', state: 'paused', color: '$muted' };
@@ -140,7 +140,7 @@ function textNode(text, x, y, size, color, width) {
 }
 function statusIcon(task, x, y, now, offline) {
     var info = taskState(task, now, offline);
-    if (info.state === 'running') return spinningNodes(x, y, 'running-' + task.id);
+    if (info.state === 'running') return spinningNodes(x, y, 'running-' + shortKey(task.id));
     if (info.state === 'succeeded') return [{ path: 'M' + (x-5) + ' ' + y + 'L' + (x-1) + ' ' + (y+4) + 'L' + (x+6) + ' ' + (y-5), stroke: info.color, width: 2, cap: 'round' }];
     if (info.state === 'error') return [{ path: 'M' + (x-4) + ' ' + (y-4) + 'L' + (x+4) + ' ' + (y+4) + 'M' + (x+4) + ' ' + (y-4) + 'L' + (x-4) + ' ' + (y+4), stroke: info.color, width: 2, cap: 'round' }];
     return [{ circle: [x,y,5], stroke: info.color, width: 2 }];
@@ -153,10 +153,11 @@ function pinOutput(running, pin, offline, title, now, appearance) {
     var nodes=[{circle:[11,11,9],stroke:offline?'$muted':'$track',width:2}];
     var start=Math.floor((num(now)?now:Date.now())/1000),binds={};
     if(running){
-        // 原版常驻区支持实时绑定，但禁止 loop.spin。三个角度叠加实现4秒一圈，单个绑定约30次/秒更新。
-        binds.spin={progress:[start,start+8]};
+        // 跨越后台 60 秒刷新间隔。三层角度叠加，4 秒一圈，刷新时保持相位。
+        binds.spin={progress:[start,start+66]};
         var ring={arc:{c:[0,0],r:9,start:-90,sweep:280},stroke:'$accent',width:2,cap:'round'};
-        for(var i=0;i<3;i++)ring={group:[ring],rotate:{bind:'spin',map:[(start%4)*30,(start%4)*30+240]}};
+        var angle=(start%4)*30-360;
+        for(var i=0;i<3;i++)ring={group:[ring],rotate:{bind:'spin',map:[angle,angle+1980]}};
         ring.id='pinned-codex-running';ring.translate=[11,11];nodes.push(ring);
     }
     nodes.push({group:[{path:CODEX_LOGO_PATH,fill:offline?'$muted':'$text'}],scale:0.54,translate:[11,11]});
@@ -226,6 +227,7 @@ function renderStyleEditor(editor,model){
         previewModel.snapshot={observedAt:now,quotaAt:now,error:'',tasks:[task],windows:[{label:'7天',remainingPct:80,resetAt:Math.floor(now/1000)+604800}]};
         previewModel.tasks=[task];previewModel.allTasks=[task];previewModel.more=0;previewModel.warning='';previewModel.unconfigured=false;
     }
+    previewModel.binds=binds;
     var preview=renderModule(previewModel),previewCanvas=preview.canvas,previewWidth=387,label=sample?'示例预览':'效果预览';
     if(!editor.full&&selected.key.indexOf('pinned-')===0){
         var pin=pinOutput(1,true,false,model.title,now,a);previewCanvas={height:60,nodes:[{rect:[8,13,a.pinWidth+8,34],r:17,fill:'$card',stroke:'$accent',width:1},{group:pin.canvas.nodes,translate:[12,19]}]};binds=pin.canvas.binds;label='常驻预览（运行示例）';
@@ -355,7 +357,7 @@ function readAppearance(settings) {
 function indicator(task,x,y,now,offline,a) {
     var info=taskState(task,now,offline);
     if(info.state!=='running')return statusIcon(task,x,y,now,offline);
-    var id='running-'+task.id,width=Math.max(1,Math.min(4,a.stroke*0.65));
+    var id='running-'+shortKey(task.id),width=Math.max(1,Math.min(4,a.stroke*0.65));
     if(a.task==='line')return [{id:id,line:[x-7,y,x+7,y],stroke:a.accent,width:width,cap:'round',loop:{kind:'pulse',period_ms:1200}}];
     var nodes=a.task==='ring'?[{circle:[x,y,8],stroke:'$track',width:width}]:[];
     nodes.push({id:id,group:[{arc:{c:[0,0],r:8,start:-90,sweep:a.task==='arc'?140:270},stroke:a.accent,width:width,cap:'round'}],translate:[x,y],loop:{kind:'spin',period_ms:1200}});
@@ -371,89 +373,577 @@ function styleOutput(output,a) {
     if(output.canvas&&a.background)output.canvas.nodes.unshift({rect:[0,0,387,output.canvas.height],r:a.radius,fill:a.background});
     return output;
 }
-function resetCalendar(windows,now,offset) {
-    var local=new Date(now+offset*60000),year=local.getUTCFullYear(),month=local.getUTCMonth(),today=local.getUTCDate();
-    var first=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate(),marks={};
-    var end=Date.UTC(year,month+1,1)-offset*60000;
+function resetCalendar(windows,now,offset,monthDelta) {
+    var delta=num(monthDelta)?Math.max(0,Math.min(12,Math.floor(monthDelta))):0;
+    var shift=offset*60000,local=new Date(now+shift);
+    var target=new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth()+delta,1));
+    var year=target.getUTCFullYear(),month=target.getUTCMonth(),today=delta===0?local.getUTCDate():null;
+    var first=(target.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month+1,0)).getUTCDate(),marks={};
+    var begin=target.getTime()-shift,end=Date.UTC(year,month+1,1)-shift;
     windows.forEach(function(w){
         if(!num(w.resetAt)||w.resetAt*1000<=now||w.resetAt*1000>=end)return;
         var period=/^(\d+)天$/.exec(w.label||''),step=period?Number(period[1])*86400000:0;
-        var at=w.resetAt*1000,index=0;
-        // 仅按明确的整天周期推算；小时额度只标记已上报的下一次重置。
-        while(at<end&&index<32){
-            var date=new Date(at+offset*60000);
-            if(date.getUTCFullYear()===year&&date.getUTCMonth()===month){
-                var day=date.getUTCDate(),entry=marks[day]||(marks[day]={known:false,labels:[]});
-                entry.known=entry.known||index===0;
-                entry.labels.push(clean(w.label,20)+' · '+(index===0?'已上报 ':'推算 ')+timeText(at/1000,offset));
-            }
-            if(!step||step<86400000)break;
-            at+=step;index++;
+        var anchor=w.resetAt*1000;
+        // 每个月都从同一个上报时间推算，直接跳到选中月的第一项。小时周期不推算。
+        if(anchor<begin&&!step)return;
+        var index=step?Math.max(0,Math.ceil((begin-anchor)/step)):0;
+        for(var at=anchor+index*step;at<end;at+=step,index++){
+            var day=new Date(at+shift).getUTCDate(),entry=marks[day]||(marks[day]={known:false,labels:[]});
+            entry.known=entry.known||index===0;
+            entry.labels.push(clean(w.label,20)+' · '+(index===0?'已上报 ':'推算 ')+timeText(at/1000,offset));
+            if(!step)break;
         }
     });
-    return {year:year,month:month+1,today:today,first:first,days:days,weeks:Math.ceil((first+days)/7),marks:marks};
+    return {year:year,month:month+1,delta:delta,today:today,first:first,days:days,weeks:Math.ceil((first+days)/7),marks:marks};
 }
 function calendarNodes(calendar,x,y,width,a) {
     var nodes=[],height=72+calendar.weeks*16,cell=width/7,size=Math.max(9,Math.min(11,a.detail));
     if(a.card)nodes.push({rect:[x,y,width,height],r:a.radius,fill:'$card'});
-    var title=textNode('推算重置时间',x+width/2,y+17,size+1,'$text',width-8);title.align='center';title.weight=600;nodes.push(title);
-    var month=textNode(calendar.year+'年'+calendar.month+'月',x+width/2,y+31,9,'$muted',width-8);month.align='center';nodes.push(month);
-    ['一','二','三','四','五','六','日'].forEach(function(day,i){var n=textNode(day,x+(i+0.5)*cell,y+46,9,'$muted',cell);n.align='center';nodes.push(n);});
+    var title=textNode('推算重置时间',x+width/2,y+15,size+1,'$text',width-8);title.align='center';title.weight=600;nodes.push(title);
+    function control(text,left,w,action,hint,enabled){
+        if(enabled)nodes.push({rect:[left,y+18,w,20],r:6,fill:'#00000000',hit:{action:action},hover:{hint:hint,fill:'$track'}});
+        var n=textNode(text,left+w/2,y+32,action==='month-now'?10:15,enabled?a.accent:'$muted',w);
+        n.align='center';if(!enabled&&action!=='month-now')n.opacity=0.35;nodes.push(n);
+    }
+    control('‹',x+3,24,'month-prev','上个月',calendar.delta>0);
+    control(calendar.year+'年'+calendar.month+'月',x+28,width-56,'month-now','回到本月',calendar.delta>0);
+    control('›',x+width-27,24,'month-next','下个月',calendar.delta<12);
+    ['一','二','三','四','五','六','日'].forEach(function(day,i){var n=textNode(day,x+(i+0.5)*cell,y+47,9,'$muted',cell);n.align='center';nodes.push(n);});
     for(var day=1;day<=calendar.days;day++){
         var index=calendar.first+day-1,cx=x+(index%7+0.5)*cell,top=y+52+Math.floor(index/7)*16,mark=calendar.marks[day];
         if(mark)nodes.push({rect:[cx-cell/2+2,top,cell-4,15],r:5,fill:'#00000000',stroke:a.accent,width:1});
         if(day===calendar.today)nodes.push({rect:[cx-cell/2+1,top-1,cell-2,17],r:6,stroke:'$text',width:1});
         var n=textNode(String(day),cx,top+11,size,mark?a.accent:'$muted',cell-2);n.align='center';
-        if(day<calendar.today)n.opacity=0.35;
+        if(calendar.today&&day<calendar.today)n.opacity=0.35;
         if(mark){n.weight=600;n.hover={hint:clean(mark.labels.join('；'),40)};}
         else if(day===calendar.today)n.hover={hint:'今天'};
         nodes.push(n);
     }
-    var legend=textNode('○ 重置日期',x+width/2,y+height-6,9,'$muted',width-4);legend.align='center';nodes.push(legend);
+    var legend=textNode(Object.keys(calendar.marks).length?'○ 重置日期':'暂无可推算日期',x+width/2,y+height-6,9,'$muted',width-4);
+    legend.align='center';nodes.push(legend);
     return {nodes:nodes,height:height};
 }
 function quotaLayout(windows,a,width,model) {
-    var calendar=a.calendar&&windows.length?resetCalendar(windows,model.now,model.offset):null;
+    var calendar=a.calendar&&windows.length?resetCalendar(windows,model.now,model.offset,model.monthDelta):null;
     var calendarWidth=calendar?147:0,tileArea=calendar?width-calendarWidth-Math.max(8,a.gap):width;
-    var columns=a.columns?Math.min(windows.length,calendar?2:3):1,rows=windows.length?Math.ceil(windows.length/columns):0;
-    var calendarHeight=calendar?72+calendar.weeks*16:0,tileHeight=Math.max(a.tileHeight,calendar&&rows===1?calendarHeight:0);
+    var columns=a.columns?Math.min(windows.length,calendar?2:3):1;
+    // 大间距和大留白组合时，双列不足以展示日期，退回纵排。
+    if(columns>1&&(tileArea-a.gap*(columns-1))/columns<90)columns=1;
+    var rows=windows.length?Math.ceil(windows.length/columns):0;
+    var calendarHeight=calendar?72+calendar.weeks*16:0;
+    var tileHeight=Math.max(a.tileHeight,columns>1?132:110,calendar&&rows===1?calendarHeight:0);
     return {calendar:calendar,calendarWidth:calendarWidth,tileArea:tileArea,columns:columns,rows:rows,tileHeight:tileHeight,
         height:windows.length?Math.max(rows*tileHeight+Math.max(0,rows-1)*a.gap,calendarHeight):44};
 }
 function quotaTile(w,index,total,x,y,width,snapshot,model,a,tileHeight) {
     var nodes=[],h=tileHeight||a.tileHeight,now=model.now,valid=num(w.remainingPct)&&w.remainingPct>=0&&w.remainingPct<=100;
-    var expired=num(w.resetAt)&&now>=w.resetAt*1000,fresh=num(snapshot.quotaAt)&&now-snapshot.quotaAt<3600000&&snapshot.quotaAt<=now+60000&&!model.warning;
+    var target=num(w.resetAt)&&w.resetAt>0&&w.resetAt<=253402300799?Math.floor(w.resetAt):null;
+    var expired=target!==null&&now>=target*1000,fresh=num(snapshot.quotaAt)&&now-snapshot.quotaAt<3600000&&now-snapshot.quotaAt>=-60000&&!snapshot.quotaStale&&(!model.warning||snapshot.nativeQuota);
     var pct=valid&&!expired?Math.round(w.remainingPct*10)/10:null,value=expired?'待更新':pct===null?'未知':pct+'%';
-    var label=w.label+'剩余',color=pct!==null&&pct<=20?'#F0AC83':a.accent,reset='重置 '+timeText(w.resetAt,model.offset)+(expired?' · 已到，等待上报':''),stale=!fresh&&!expired?' · 旧快照':'';
+    var label=w.label+'剩余',color=pct!==null&&pct<=20?'#F0AC83':a.accent,stale=!fresh&&!expired?' · 旧快照':'';
+    var date=timeText(target,model.offset),reset='重置 '+date,remaining=expired?'等待上报':'时间未知';
+    if(target&&!expired){
+        // 由宿主按秒重绘，超过 24 小时按累计小时显示。到点后等下一份有效快照。
+        var key='quotaReset'+index;
+        if(!model.binds)model.binds={};
+        model.binds[key]={countdown:{target_at:target,format:'HH:mm:ss'}};
+        remaining='{'+key+'}';
+    }
     if(a.card)nodes.push({rect:[x,y,width,h],r:a.radius,fill:'$card'});
+    function write(text,tx,ty,size,fill,limit,align,weight,hint){
+        var n=textNode(text,tx,ty,size,fill,limit);
+        if(align)n.align=align;if(weight)n.weight=weight;if(hint)n.hover={hint:clean(hint,40)};
+        nodes.push(n);
+    }
+    function timeLines(tx,ty,available,align){
+        var small=Math.min(Math.max(9,a.detail),12,available/9);
+        write(reset,tx,ty,small,'$muted',available,align,400,reset);
+        var clock=target&&!expired;
+        write((clock&&available>=125?'还剩 ':'')+remaining,tx,ty+18,Math.min(14,small+2),clock?a.accent:'$muted',
+            available,align,600,clock?'距离下一次重置 · '+reset:expired?'已到重置时间，等待新上报':'等待有效的重置时间');
+    }
+    var center=x+width/2,compact=width<150,topSize=Math.min(a.detail+2,compact?11:14);
+    var title=label+(compact&&stale?' · 旧':stale);
     if(a.quota==='line'){
-        nodes.push(textNode(label+stale,x+14,y+a.detail+12,a.detail+2,'$muted',width-28));
-        var val=textNode(value,x+width-14,y+h/2,a.numberSize,color,width-28);val.align='right';val.weight=700;nodes.push(val);
-        nodes.push({rect:[x+14,y+h-35,width-28,a.stroke],r:a.stroke/2,fill:'$track'});
-        if(pct!==null&&pct>0)nodes.push({rect:[x+14,y+h-35,(width-28)*pct/100,a.stroke],r:a.stroke/2,fill:color});
-        nodes.push(textNode(reset,x+14,y+h-12,a.detail,'$muted',width-28));
+        var inset=compact?7:13,space=width-inset*2,lineY=y+h-51;
+        write(title,center,y+18,topSize,'$muted',width-8,'center',400,label+stale);
+        var font=Math.min(a.numberSize,(h-78)*0.8,space/3.5);
+        write(value,center,(lineY+y+18)/2+font/3,font,color,space,'center',700);
+        nodes.push({rect:[x+inset,lineY,space,a.stroke],r:a.stroke/2,fill:'$track'});
+        if(pct!==null&&pct>0)nodes.push({rect:[x+inset,lineY,space*pct/100,a.stroke],r:a.stroke/2,fill:color});
+        timeLines(center,y+h-28,width-8,'center');
     }else{
-        var single=total===1,narrow=single&&width<270,cx=single?x+(narrow?49:59):x+width/2,cy=y+h/2,r=Math.min(a.gaugeRadius,single?40:(width-20)/2,single?(h-20)/2:(h-48)/2),arc=a.quota==='arc',start=arc?180:-90,sweep=arc?180:360;
+        var side=total===1&&width>=164;
+        var r=Math.min(a.gaugeRadius,side?(width-108)/2:(width-20)/2,(h-(side?22:68)-a.stroke)/2);
+        var cx=side?x+r+13:center,cy=side?y+h/2:y+(h-18)/2;
+        var arc=a.quota==='arc',start=arc?180:-90,sweep=arc?180:360;
         nodes.push({arc:{c:[cx,cy],r:r,start:start,sweep:sweep},stroke:'$track',width:a.stroke,cap:'round'});
         if(pct!==null&&pct>0)nodes.push({arc:{c:[cx,cy],r:r,start:start,sweep:sweep*pct/100},stroke:color,width:a.stroke,cap:'round'});
-        var valueNode=textNode(value,cx,cy+Math.min(a.numberSize,r)/3,Math.min(a.numberSize,r*1.1),color,single?84:width-8);valueNode.align='center';valueNode.weight=700;nodes.push(valueNode);
-        if(single){
-            var textX=narrow?x+99:x+112,textWidth=width-(narrow?109:126);
-            nodes.push(textNode(label,textX,y+a.size+14,a.size,'$text',textWidth));
-            var resetNode=textNode(reset,narrow?x+10:textX,narrow?y+h-12:cy+a.detail/3,a.detail+1,'$muted',narrow?width-20:textWidth);resetNode.hover={hint:clean(reset,40)};nodes.push(resetNode);
-            var hint=expired?'已到重置时间 · 等待新上报':!fresh?'旧快照 · 等待 Codex 新上报':!valid?'等待有效额度数据':pct<=20?'额度偏低 · 已用 '+Math.round((100-pct)*10)/10+'%':'已用 '+Math.round((100-pct)*10)/10+'% · 当前周期';
-            var hintNode=textNode(hint,textX,narrow?cy+12:y+h-18,a.detail,'$muted',textWidth);hintNode.hover={hint:clean(hint,40)};nodes.push(hintNode);
+        var valueSize=Math.min(a.numberSize,(2*r-a.stroke)/(pct===null?value.length:Math.max(2.4,value.length*0.61)));
+        write(value,cx,cy+valueSize/3,Math.max(7,valueSize),color,2*r,'center',700,value);
+        if(side){
+            var tx=cx+r+12,available=x+width-tx-6,showUsed=h>=125&&pct!==null&&fresh;
+            var startY=cy-(showUsed?26:16);
+            write(label+stale,tx,startY,Math.min(a.size,16,available/(stale?9:5)),'$text',available,null,600,label+stale);
+            timeLines(tx,startY+21,available);
+            if(showUsed)write('已用 '+Math.round((100-pct)*10)/10+'%',tx,startY+58,Math.min(a.detail,12),'$muted',available);
         }else{
-            var lab=textNode(label+(stale?' · 旧':''),cx,y+a.detail+6,a.detail,'$muted',width-10);lab.align='center';nodes.push(lab);
-            var rst=textNode((expired?'已到 · ':'重置 ')+timeText(w.resetAt,model.offset),cx,y+h-8,a.detail,'$muted',width-10);rst.align='center';nodes.push(rst);
+            write(title,center,y+17,topSize,'$muted',width-8,'center',400,label+stale);
+            timeLines(center,y+h-27,width-8,'center');
         }
     }
     return {nodes:nodes,label:label,value:value+(stale?'（旧快照）':''),reset:reset};
 }
+// 岛仔只分享经过用户授权的快照。账号名不唯一时要求明确选择，绝不拼接两个账号的周期。
+function nativeQuota(input,settings,now) {
+    if(settings['quota-account']===null)return {hint:'已选账号不可用，请在账号页重新选择'};
+    var wanted=String(settings['quota-account']||'*').trim()||'*';
+    var matches=(Array.isArray(input.quotaAccounts)?input.quotaAccounts:[]).filter(function(a){
+        return a&&a.provider==='Codex'&&(wanted==='*'||a.name===wanted);
+    });
+    if(!matches.length)return {hint:wanted==='*'?'请在「AI 额度读取权限」授权 Codex 账号':'未找到指定账号，请检查别名与授权'};
+    if(matches.length>1)return {ambiguous:true,hint:'已授权多个账号，请点「账号」选择'};
+    var account=matches[0],s=account.snapshot;
+    var reason={paused:'已暂停',pending:'等待更新',unavailable:'暂不可用',stale:'旧快照'}[account.reason];
+    if(!s||!Array.isArray(s.windows)||!num(s.at)||s.at<=0||s.at*1000>now+60000)
+        return {hint:'岛仔额度'+(reason||'等待上报')};
+    var windows=s.windows.filter(function(w){
+        return w&&num(w.remaining)&&w.remaining>=0&&w.remaining<=100;
+    }).slice(0,2).map(function(w){
+        var n=w.seconds,label=clean(w.label,16)||'周期';
+        if(num(n)&&n>0&&n%60===0)label=n%86400===0?n/86400+'天':n%3600===0?n/3600+'小时':n/60+'分钟';
+        return {label:label,remainingPct:w.remaining,resetAt:num(w.reset)&&w.reset>0?w.reset:null};
+    });
+    if(!windows.length)return {hint:'岛仔尚无有效额度周期'};
+    var stale=!!(account.stale||account.reason||now-s.at*1000>=3600000);
+    return {windows:windows,at:s.at*1000,stale:stale,hint:'岛仔额度 · '+clean(account.name,24)+(stale?' · '+(reason||'旧快照'):'')};
+}
+function quotaView(snapshot,input,settings,now) {
+    var mode=settings['quota-source']||'auto',native=mode==='bridge'?null:nativeQuota(input,settings,now);
+    // 指定账号时不回退到身份未知的日志。原生快照只用于当前帧，不写入 storage。
+    var specific=String(settings['quota-account']||'*').trim();
+    var useNative=native&&(mode==='native'||native.ambiguous||(specific&&specific!=='*')||
+        (native.windows&&(!native.stale||!snapshot.windows.length||!num(snapshot.quotaAt)||native.at>=snapshot.quotaAt)));
+    var view={};
+    Object.keys(snapshot).forEach(function(k){view[k]=snapshot[k];});
+    if(useNative){
+        view.windows=native.windows||[];view.quotaAt=native.at||null;
+        view.quotaLabel=native.hint;view.nativeQuota=true;view.quotaStale=native.stale;
+    }else{
+        view.quotaLabel='桥接额度';
+        if(!view.windows.length)view.quotaLabel=native?native.hint:'剩余额度未知 · 等待 Codex 上报';
+    }
+    return view;
+}
+function bridgeApp(input) {
+    var matches=(Array.isArray(input.localApps)?input.localApps:[]).filter(function(app){
+        return app&&/^CodexBridge$/i.test(app.name)&&/^[a-f0-9]{32}$/.test(app.id);
+    });
+    return matches.length===1?matches[0].id:null;
+}
+// 一个会话只对应本轮的时间和进度。首次观察的时间不能当作精确开始时间。
+function taskElapsed(t, now, offline) {
+    var start=t.startedAt, end;
+    if(!num(start)||start<=0||start>now)return '未知';
+    if(t.status==='completed')end=t.completedAt;
+    else if(t.status==='interrupted'||(t.status==='running'&&(offline||!isRunning(t,now))))end=t.updatedAt;
+    else if(t.status==='running'||t.status==='waiting')end=offline?t.updatedAt:now;
+    if(!num(end)||end<start||end>now)return '未知';
+    var seconds=Math.floor((end-start)/1000),hours=Math.floor(seconds/3600);
+    function pair(n){return n<10?'0'+n:String(n);}
+    return (t.estimatedStart===true?'约 ':'')+(hours?pair(hours)+':':'')+pair(Math.floor(seconds/60)%60)+':'+pair(seconds%60);
+}
+function taskDisplayName(t) {
+    var name=clean(t.project,32).trim();
+    return !name||(t.id&&name.indexOf(t.id)>=0)||/^Codex 会话 [a-f0-9]{5}$/i.test(name)?'Codex 会话':name;
+}
+function taskPlan(t) {
+    if(!num(t.total)||!num(t.done)||t.total<=0||t.done<0||t.done>t.total||
+        Math.floor(t.total)!==t.total||Math.floor(t.done)!==t.done)return null;
+    return {text:t.done+'/'+t.total,ratio:t.done/t.total};
+}
+function taskMeter(nodes,x,y,width,ratio,color) {
+    nodes.push({rect:[x,y,width,4],r:2,fill:'$track'});
+    if(ratio>0)nodes.push({rect:[x,y,width*ratio,4],r:2,fill:color});
+}
+function taskRowHeight(a) {
+    var title=Math.max(15,a.size,a.detail+1);
+    return Math.max(a.rowHeight-(a.compact?6:0),title+2*a.detail+(a.compact?28:34)+a.gap);
+}
+function taskRowNodes(t,x,y,width,rowH,model,a) {
+    var now=model.now,offline=!!model.warning,info=taskState(t,now,offline),plan=taskPlan(t);
+    var elapsed=taskElapsed(t,now,offline),usage=usageSummary(t.turnUsage,t.usage),nodes=[];
+    var h=rowH-a.gap,right=x+width-14,left=x+36,base=Math.max(15,a.size,a.detail+1);
+    var top=y+(h-base-2*a.detail-(a.compact?28:34))/2+(plan?0:6);
+    var first=top+base+4,gap=a.compact?3:5,second=first+a.detail+gap,third=second+a.detail+gap;
+    var status=info.text+(elapsed==='未知'?'':' · '+elapsed),size=Math.min(a.detail+1,13);
+    var statusW=Math.min(width-138,Math.ceil(size*(info.text.length+(elapsed==='未知'?1:elapsed.length*0.65+2))));
+    if(t.key)nodes.push({rect:[x,y,width,h],r:a.radius,fill:'#00000000',hit:{action:'detail-'+t.key},hover:{hint:'查看任务详情',fill:'#88888816'}});
+    nodes=nodes.concat(indicator(t,x+18,first-base/3,now,offline,a));
+    var title=textNode(taskDisplayName(t),left,first,a.size,'$text',right-left-statusW-20);
+    title.weight=600;nodes.push(title);
+    var label=textNode(status,right-12,first-1,size,info.state==='running'?a.accent:info.color,statusW);
+    label.align='right';nodes.push(label);
+    if(t.key)nodes.push({points:[[right-4,first-9],[right,first-5],[right-4,first-1]],width:1.4,stroke:'$muted'});
+    if(t.native){
+        nodes.push(textNode(t.status==='waiting'?'请回 Codex 处理审批':'上次活动 '+timeText(t.updatedAt/1000,model.offset),left,second+3,a.detail,'$muted',right-left));
+        return nodes;
+    }
+    var tokens=textNode(usage.text,left,second,a.detail,'$muted',right-left);
+    tokens.hover={hint:clean(usage.tokenHint,40)};nodes.push(tokens);
+    var context=textNode(usage.second,left,third,a.detail,'$muted',right-left);
+    context.hover={hint:clean(usage.contextHint,40)};nodes.push(context);
+    if(plan){
+        var q=third+(a.compact?6:8),labelW=Math.max(37,Math.min(86,7*plan.text.length));
+        taskMeter(nodes,left,q,right-left-labelW-7,plan.ratio,plan.ratio===1?a.success:a.accent);
+        var step=textNode(plan.text,right,q+5,10,'$muted',labelW);step.align='right';
+        step.hover={hint:clean('已完成计划步骤 '+plan.text,40)};nodes.push(step);
+    }
+    return nodes;
+}
+function renderTaskDetail(model,t,pinned) {
+    var a=readAppearance(model.settings),nodes=[],p=Math.max(6,a.padding),w=387-2*p,left=p+14,right=387-p-14;
+    var info=taskState(t,model.now,!!model.warning),elapsed=taskElapsed(t,model.now,!!model.warning);
+    var plan=taskPlan(t),u=normalizeTokenUsage(t.turnUsage),summary=usageSummary(t.turnUsage,t.usage);
+    var small=Math.min(13,Math.max(10,a.detail+1)),normal=Math.min(16,Math.max(12,a.size));
+    function text(s,x,y,size,color,width,align,weight){
+        var n=textNode(s,x,y,size,color,width);
+        if(align)n.align=align;
+        if(weight)n.weight=weight;
+        nodes.push(n);return n;
+    }
+    function button(label,id,x,y,width){
+        nodes.push({rect:[x,y,width,29],r:8,fill:'$card',hit:{action:id},hover:{fill:'$track'}});
+        text(label,x+width/2,y+19,12,a.accent,width-8,'center',600);
+    }
+    function exact(n){return tokenNumber(n)===null?'未知':String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+    function pct(n){return n===null?'未知':n+'%';}
+    function date(ms){return num(ms)?timeText(ms/1000,model.offset):'未知';}
+    text('任务详情',p+4,27,Math.min(a.titleSize,21),'$text',w-78,null,700);
+    button('返回','home',387-p-56,5,56);
+    if(a.card)nodes.push({rect:[p,42,w,99],r:a.radius,fill:'$card'});
+    nodes=nodes.concat(indicator(t,left+7,63,model.now,!!model.warning,a));
+    text(taskDisplayName(t),left+26,69,normal,'$text',w-163,null,600);
+    text(info.text,right,68,small,info.state==='running'?a.accent:info.color,97,'right');
+    text('耗时 '+elapsed,left,95,small,'$text',w-202);
+    text('上次活动 '+date(t.updatedAt),right,95,small,'$muted',170,'right');
+    if(plan){
+        text('计划进度',left,123,small,'$muted',58);
+        taskMeter(nodes,left+62,117,right-left-145,plan.ratio,plan.ratio===1?a.success:a.accent);
+        text(plan.text,right,123,small,'$text',78,'right',600);
+    }else text('暂无计划步骤',left,123,small,'$muted',w-28);
+    if(t.native){
+        text('通过岛仔 Hooks 读取状态',left,178,14,'$text',w-28,null,600);
+        text('原生模式不提供 Token 用量、上下文或项目名。',left,204,12,'$muted',w-28);
+        if(t.canOpen)button('回到 Codex','open-'+t.key,p,227,w);
+        return styleOutput({status:{state:info.state,label:'任务详情',summary:info.text+' · 耗时 '+elapsed},canvas:{height:268,nodes:nodes},pinned:pinned},a);
+    }
+    if(a.card)nodes.push({rect:[p,149,w,159],r:a.radius,fill:'$card'});
+    text('本轮 Token',left,177,normal,'$text',112,null,600);
+    text(exact(u&&u.totalTokens),right,178,Math.min(22,a.numberSize),a.accent,w-152,'right',700);
+    text('输入 '+exact(u&&u.inputTokens),left,204,small,'$muted',w/2-18);
+    text('输出 '+exact(u&&u.outputTokens),right,204,small,'$muted',w/2-18,'right');
+    text('缓存读取 '+exact(u&&u.cachedInputTokens),left,229,small,'$muted',w-167);
+    text('命中率 '+pct(summary.hit),right,229,small,'$text',130,'right');
+    var ctx=normalizeTokenUsage(t.usage)||u;
+    text('上下文剩余 '+exact(summary.remaining)+' / '+exact(ctx&&ctx.contextWindow),left,264,small,'$text',w-111);
+    text(pct(summary.remainingPct),right,264,normal,a.accent,76,'right',600);
+    if(summary.remainingPct!==null)taskMeter(nodes,left,280,right-left,summary.remainingPct/100,a.accent);
+    var open=t.canOpen===true&&t.key;
+    var when=t.status==='completed'?'完成 '+date(t.completedAt):(t.estimatedStart===true?'首次观察 ':'开始 ')+date(t.startedAt);
+    text(model.warning?'离线 · 仅展示缓存数据':when,p+6,337,small,'$muted',w-(open?139:12));
+    if(open)button('回到 Codex','open-'+t.key,387-p-115,318,115);
+    return styleOutput({status:{state:info.state,label:'任务详情',summary:info.text+' · 耗时 '+elapsed,note:clean(summary.detail,120)},
+        canvas:{height:354,nodes:nodes},pinned:pinned},a);
+}
+// 日界按岛仔提供的时区偏移，周一开周。每次增量归入后一个 usageAt，不把会话累计值当作新增量。
+function statsCalendar(at,offset) {
+    var ms=at+offset*60000,d=new Date(ms),day=Math.floor(ms/86400000);
+    var weekday=(d.getUTCDay()+6)%7,index=d.getUTCDate()-1;
+    return {day:{key:day,index:d.getUTCHours(),count:24},week:{key:day-weekday,index:weekday,count:7},
+        month:{key:day-index,index:index,count:new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()}};
+}
+function collectStats(oldStats,snapshot,now,offset) {
+    var periods=['day','week','month'],current=statsCalendar(now,offset),gap=300000;
+    var old=oldStats&&oldStats.version===1?oldStats:{},out={version:1,sampledAt:old.sampledAt||0,bases:old.bases||[]};
+    periods.forEach(function(period){
+        var cal=current[period],prev=old[period];
+        out[period]=prev&&prev.key===cal.key?prev:{key:cal.key,total:0,bars:Array(cal.count).fill(null),projects:[],other:0};
+    });
+    if(!snapshot||!Array.isArray(snapshot.tasks))return out;
+    var at=snapshot.observedAt;
+    if(!num(at)||at<=out.sampledAt||at>now+1000||now-at>gap)return out;
+    var previous=Object.create(null),fresh=[];
+    if(at-out.sampledAt<=gap)out.bases.forEach(function(base){previous[base.id]=base;});
+    out.sampledAt=at;
+    // 每个周期最多单列 48 个项目。超出的用量仍计入合计与趋势，不冒充单个项目参与排行。
+    function add(period,slot,project,total,input,cached) {
+        var bucket=out[period];
+        if(slot.key!==bucket.key||!Number.isSafeInteger(bucket.total+total))return;
+        if(bucket===old[period]){
+            bucket=out[period]={key:bucket.key,total:bucket.total,bars:bucket.bars.slice(),
+                projects:bucket.projects.slice(),other:bucket.other};
+        }
+        var last=bucket.bars[slot.index]||{total:0,input:0,cached:0};
+        bucket.bars[slot.index]={total:last.total+total,input:last.input+input,cached:last.cached+cached,
+            partial:last.partial===true||input===null};
+        bucket.total+=total;
+        var i=bucket.projects.findIndex(function(p){return p.name===project;});
+        if(i>=0)bucket.projects[i]={name:project,total:bucket.projects[i].total+total};
+        else if(bucket.projects.length<48)bucket.projects.push({name:project,total:total});
+        else bucket.other+=total;
+    }
+    uniqueTasks(snapshot.tasks).slice(0,32).forEach(function(task){
+        var t=task.usageAt,u=normalizeTokenUsage(task.usage),prev=previous[task.id];
+        if(task.id.length>64||!num(t)||t<=0||t>at+1000||at-t>gap||!u||!Number.isSafeInteger(u.totalTokens))return;
+        if(prev&&prev.at>=t){fresh.push(prev);return;}
+        fresh.push({id:task.id,at:t,total:u.totalTokens,input:u.inputTokens,cached:u.cachedInputTokens});
+        // 首次、计数回退及断采后只记录基线。缺采会话不沿用旧基线。
+        if(!prev||t-prev.at>gap||u.totalTokens<=prev.total)return;
+        var total=u.totalTokens-prev.total,input=null,cached=null;
+        if([u.inputTokens,u.cachedInputTokens,prev.input,prev.cached].every(Number.isSafeInteger)){
+            var di=u.inputTokens-prev.input,dc=u.cachedInputTokens-prev.cached;
+            if(di>=0&&di<=total&&dc>=0&&dc<=di&&u.cachedInputTokens<=u.inputTokens){input=di;cached=dc;}
+        }
+        var project=clean(task.project,32).trim()||'Codex',slots=statsCalendar(t,offset);
+        periods.forEach(function(period){add(period,slots[period],project,total,input,cached);});
+    });
+    out.bases=fresh;
+    return out;
+}
+function statsHitRate(bucket) {
+    return bucket&&!bucket.partial&&bucket.input>0?Math.round(bucket.cached*1000/bucket.input)/10+'%':'—';
+}
+function renderStats(model,stats,period,pinned) {
+    var a=readAppearance(model.settings),nodes=[],tabs=['day','week','month'],names=['今日','本周','本月'];
+    if(tabs.indexOf(period)<0)period='day';
+    var data=stats[period],bars=data.bars,totals={input:0,cached:0,partial:false},peak=0;
+    bars.forEach(function(bar){
+        if(!bar)return;
+        peak=Math.max(peak,bar.total);totals.input+=bar.input;totals.cached+=bar.cached;totals.partial=totals.partial||bar.partial;
+    });
+    var number=data.total?formatTokens(data.total):'—',rate=statsHitRate(totals);
+    function label(value,x,y,size,color,width,align,weight){
+        var n=textNode(value,x,y,size,color,width);
+        if(align)n.align=align;
+        if(weight)n.weight=weight;
+        nodes.push(n);
+        return n;
+    }
+    function button(action,value,x,w,selected){
+        nodes.push({rect:[x,6,w,26],r:8,fill:selected?'$track':'$card',hit:{action:action},hover:{fill:'$track'}});
+        label(value,x+w/2,23,11,selected?'$accent':'$text',w-4,'center',selected?600:400);
+    }
+    label('用量统计',14,25,17,'$text',100,null,700);
+    tabs.forEach(function(p,i){button('stats-'+p,names[i],143+i*57,52,period===p);});
+    button('home','返回',326,47,false);
+    nodes.push({rect:[12,42,363,143],r:12,fill:'$card'});
+    label('Token 消耗',26,63,11,'$muted',130);
+    label(number,26,89,22,'$text',178,null,700);
+    label('缓存命中率',361,63,11,'$muted',134,'right');
+    label(rate,361,89,22,'$accent',134,'right',700);
+    function tick(i){return period==='day'?(i<10?'0':'')+i+':00':period==='week'?'周'+('一二三四五六日'[i]):(i+1)+'日';}
+    var step=337/bars.length,barWidth=Math.min(25,step*0.68);
+    if(peak){
+        bars.forEach(function(bar,i){
+            var x=25+(i+0.5)*step,h=bar?Math.max(3,bar.total/peak*51):2;
+            var hint=tick(i)+(bar?' · '+formatTokens(bar.total)+' · 命中 '+statsHitRate(bar):' · 暂无增量');
+            nodes.push({rect:[x-barWidth/2,153-h,barWidth,h],r:Math.min(3,h/2),fill:bar?'$accent':'$track',hover:{hint:clean(hint,40)}});
+            var named=period==='week'||(period==='day'?i%6===0||i===23:i===0||i===bars.length-1||i%7===6&&i<bars.length-3);
+            if(named)label(tick(i),Math.max(41,Math.min(x,346)),173,9,'$muted',40,'center');
+        });
+    }else{
+        label('等待桥接上报连续的用量数据',193,137,12,'$muted',325,'center');
+    }
+    var ranked=data.projects.slice().sort(function(l,r){return r.total-l.total;}).slice(0,10);
+    label('项目消耗排行',16,208,13,'$text',178,null,600);
+    label(data.other?'已单列 48 个项目 · 其余仅计入合计':ranked.length>4?'滚动查看前 '+ranked.length+' 个项目':'按 Token 排序',371,208,10,'$muted',190,'right');
+    var rows=[];
+    ranked.forEach(function(row,i){
+        var y=232+i*27,share=row.total/ranked[0].total;
+        rows.push(textNode(String(i+1),17,y,11,i===0?'$accent':'$muted',17));
+        rows.push(textNode(row.name,39,y,12,'$text',129));
+        rows.push({rect:[174,y-8,115,5],r:2.5,fill:'$track'});
+        rows.push({rect:[174,y-8,Math.max(2,115*share),5],r:2.5,fill:'$accent',opacity:i===0?1:0.72});
+        var v=textNode(formatTokens(row.total),370,y,11,'$text',77);v.align='right';rows.push(v);
+    });
+    if(rows.length){
+        var list={id:'stats-rank-'+period,group:rows,clip:[12,215,363,108]};
+        if(ranked.length>4)list.scroll={axis:'y',content:ranked.length*27};
+        nodes.push(list);
+    }else label('有新增用量后显示项目排行',193,263,12,'$muted',320,'center');
+    var note='仅统计桥接实测增量 · 首次采样及断采超过 5 分钟后重新计量';
+    label(note,16,346,10,'$muted',355);
+    return styleOutput({status:{state:'idle',label:'用量统计',summary:names[tabs.indexOf(period)]+' · '+number+' Token',
+        metrics:[{label:'Token 消耗',value:number},{label:'缓存命中率',value:rate}],note:note},
+        canvas:{height:358,nodes:nodes},pinned:pinned},a);
+}
+// 动作使用稳定的短键，在本次快照中反查。会话与账号的实际标识不从点击参数中提取。
+function shortKey(value) {
+    var a=2166136261,b=5381,s=String(value);
+    for(var i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=(Math.imul(b,33)^s.charCodeAt(i))>>>0;}
+    return (a>>>0).toString(36)+'-'+b.toString(36);
+}
+function pickAccount(input,settings,old,action) {
+    var names=(input.quotaAccounts||[]).filter(function(a){return a&&a.provider==='Codex'&&typeof a.name==='string'&&a.name.trim();})
+        .map(function(a){return a.name;});
+    var list=names.filter(function(n,i){return names.indexOf(n)===i;}).map(function(n){
+        return {name:n,key:shortKey(n),duplicate:n==='*'||names.lastIndexOf(n)!==names.indexOf(n)};
+    });
+    var base=shortKey(settings['quota-account']||'*'),saved=old.account;
+    var selected=saved&&saved.base===base?saved.key:'';
+    if(action==='account-default')selected='';
+    if(action.indexOf('account-use-')===0)selected=action.slice(12);
+    var matches=list.filter(function(a){return a.key===selected&&!a.duplicate;});
+    // 失去手选账号授权时保留“失效”状态，不能切到别的账号或日志。
+    var alias=selected?(matches.length===1?matches[0].name:null):settings['quota-account']||'*';
+    return {list:list,alias:alias,key:selected||base,stored:selected?{key:selected,base:base}:null};
+}
+function uiButton(nodes,label,action,x,y,w,h,active,hint) {
+    var box={rect:[x,y,w,h],r:7,fill:active?'$track':'$card'};
+    if(action){box.hit={action:action};box.hover={fill:'$track',hint:hint||label};}
+    var n=textNode(label,x+w/2,y+h/2+4,11,action?'$accent':'$muted',w-5);
+    n.align='center';n.weight=active?600:400;nodes.push(box,n);
+}
+function accountPage(model,accounts,pinned) {
+    var a=readAppearance(model.settings),nodes=[],rows=[];
+    nodes.push(textNode('额度账号',16,26,17,'$text',165));
+    uiButton(nodes,'跟随设置','account-default',221,6,86,26,!accounts.stored);
+    uiButton(nodes,'返回','home',315,6,56,26);
+    nodes.push(textNode('仅列出在岛仔中授权给此插件的 Codex 账号',16,56,11,'$muted',355));
+    accounts.list.forEach(function(entry,i){
+        var y=69+i*45,active=accounts.alias===entry.name&&!entry.duplicate;
+        var card={rect:[16,y,355,39],fill:active?'$track':'$card',r:9};
+        if(!entry.duplicate){card.hit={action:'account-use-'+entry.key};card.hover={fill:'$track'};}
+        rows.push(card,textNode(clean(entry.name,48),30,y+25,13,'$text',241));
+        var n=textNode(entry.duplicate?'请修改别名':active?'当前账号':'切换',356,y+24,11,entry.duplicate?'#F0AC83':'$accent',81);
+        n.align='right';rows.push(n);
+    });
+    if(!rows.length)nodes.push(textNode('请到插件设置 → AI 额度读取权限，选择共享账号',18,147,12,'$muted',351));
+    else{
+        var group={id:'quota-accounts',group:rows,clip:[12,68,363,227]};
+        if(rows.length>15)group.scroll={axis:'y',content:accounts.list.length*45+2};
+        nodes.push(group);
+    }
+    nodes.push(textNode('切换只影响额度显示，不会更改 Codex 的登录账号。',16,316,11,'$muted',355));
+    nodes.push(textNode('同名账号需要先在岛仔里设置不同别名。',16,337,11,'$muted',355));
+    return styleOutput({status:{state:'idle',label:'额度账号',summary:'已共享 '+accounts.list.length+' 个账号'},canvas:{height:352,nodes:nodes},pinned:pinned},a);
+}
+function nativeSnapshot(hook,old,now) {
+    var tasks=[],names=Object.create(null),used={};
+    var prior=old&&old.native&&Array.isArray(old.tasks)?old.tasks:[];
+    var live=uniqueTasks(hook.tasks||[]).filter(function(t){return /^[a-f0-9]{32}$/.test(t.id)&&num(t.updatedAt);}).slice(0,8);
+    prior.forEach(function(t){
+        if(live.some(function(n){return n.id===t.id;})&&/^会话 [1-8]$/.test(t.project)){
+            names[t.id]=t.project;used[t.project]=true;
+        }
+    });
+    live.forEach(function(t){
+        var name=names[t.id];
+        if(!name)for(var j=1;j<=8;j++)if(!used['会话 '+j]){name='会话 '+j;used[name]=true;break;}
+        var state=t.status==='waitingApproval'?'waiting':/^(completed|running)$/.test(t.status)?t.status:'unknown';
+        tasks.push({id:t.id,project:name,status:state,native:true,canOpen:true,updatedAt:t.updatedAt,completedAt:tokenNumber(t.completedAt)});
+    });
+    return {native:true,observedAt:now,tasks:tasks,windows:[],error:'',quotaAt:null};
+}
+function stampTasks(snapshot,before,now) {
+    var previous=Object.create(null);
+    if(before&&Array.isArray(before.tasks))before.tasks.forEach(function(t){previous[t.id]=t;});
+    snapshot.tasks.forEach(function(t){
+        t.key=shortKey(t.id);
+        var p=previous[t.id];
+        if(num(t.startedAt)&&t.startedAt>0&&t.startedAt<=now&&t.startedAt<=t.updatedAt)return;
+        var active=t.status==='running'||t.status==='waiting';
+        var same=p&&num(p.startedAt)&&p.updatedAt<=t.updatedAt&&(
+            (p.status==='running'||p.status==='waiting')&&(!active||p.completedAt===t.completedAt)||
+            !active&&p.status===t.status&&p.completedAt===t.completedAt);
+        t.startedAt=same?p.startedAt:active?Math.min(now,t.updatedAt):null;
+        t.estimatedStart=same?!!p.estimatedStart:active;
+    });
+}
+// 仅接受本次获授权快照里同一会话的完成记录。动作中不携带会话 ID。
+function completionTarget(alert,snapshot) {
+    if(!alert||alert.kind!=='done'||!snapshot||!snapshot.native||!alert.target||!num(alert.completedAt))return null;
+    return snapshot.tasks.find(function(t){return t.canOpen&&t.id===alert.target&&t.completedAt===alert.completedAt;});
+}
+function completionAction(alert,snapshot) {
+    var target=completionTarget(alert,snapshot);
+    return target?'done-'+shortKey(target.id+'@'+alert.completedAt):null;
+}
+// 画布保留可点击的完成记录。阈值状态不记录原生账号名或额度快照。
+function alertsFor(model,old,accountKey,completion,dismiss) {
+    var s=model.settings,now=model.now,view=model.snapshot,prior=old.alerts||{},levels={},warnings=[];
+    var thresholds=String(s['quota-alerts']===undefined?'20,10,5':s['quota-alerts']).split(/[,，\s]+/).map(Number)
+        .filter(function(v){return v>0&&v<=100;}).sort(function(l,r){return l-r;});
+    var context=Number(s['context-alert']===undefined?10:s['context-alert']);
+    function check(id,level,description,quota){
+        if(!level)return;
+        levels[id]=level;
+        if(!prior.levels||!prior.levels[id]||prior.levels[id]>level)warnings.push({key:id,text:description,quota:quota});
+    }
+    if(view&&!view.quotaStale&&num(view.quotaAt)&&now-view.quotaAt<3600000&&now>=view.quotaAt-60000&&(!model.warning||view.nativeQuota)){
+        view.windows.forEach(function(w,i){
+            if(!num(w.remainingPct)||w.remainingPct<0||w.remainingPct>100||num(w.resetAt)&&w.resetAt*1000<=now)return;
+            var mark=thresholds.find(function(v){return w.remainingPct<=v;});
+            var source=view.nativeQuota?'native-'+accountKey:'bridge';
+            check(shortKey([source,w.label,i,w.resetAt].join('/')),mark,'额度 ≤'+mark+'%',true);
+        });
+    }
+    if(!model.warning&&context>0)model.allTasks.forEach(function(t){
+        if(!isRunning(t,now)||!num(t.usageAt)||now-t.usageAt>300000)return;
+        var pct=usageSummary(t.turnUsage,t.usage).remainingPct;
+        if(pct!==null&&pct<=context)check('ctx-'+t.key,context,'上下文 ≤'+context+'%');
+    });
+    var active=prior.active;
+    var merging=active&&active.until>now&&active.until<=now+60000;
+    // 原生完成提示保持至点击 ×。60 秒只控制合并计数，撤权或会话被移出快照时清除。
+    var alert=model.native&&active&&active.kind==='done'?
+        (completionAction(active,view)?active:null):(merging?active:null);
+    var scope=shortKey(String(s.project||'*').trim().toLowerCase());
+    if(alert&&(alert.kind==='done'?(s['notify-complete']==='false'||!completion||alert.scope!==scope):
+        !levels[alert.key]||levels[alert.key]!==prior.levels[alert.key]))alert=null;
+    if(completion&&completion.count){
+        var previous=merging&&active.kind==='done'&&!active.read&&active.scope===scope?active:null;
+        var n=completion.count+(previous?previous.count:0);
+        var target=completion.latest;
+        if(alert&&alert.kind==='done'&&alert.completedAt>target.at)target={id:alert.target,at:alert.completedAt};
+        alert={kind:'done',scope:scope,count:n,text:n>1?n+' 项已完成':'任务已完成',until:now+60000};
+        if(model.native){alert.target=target.id;alert.completedAt=target.at;}
+    }else if(dismiss)alert=null;
+    if(alert&&alert.kind==='done'){
+        // 保留上次已展示的档位，下次按当时的有效读数重新判断，避免补发过期预警。
+        warnings.forEach(function(w){
+            if(!w.quota)return;
+            if(prior.levels&&prior.levels[w.key])levels[w.key]=prior.levels[w.key];
+            else delete levels[w.key];
+        });
+    }else if(warnings.length){
+        alert={kind:'warning',key:warnings[0].key,text:warnings[0].text,until:now+60000};
+    }
+    return {levels:levels,active:alert};
+}
+// 常驻区和助手页共用同一枚图标。红点下的深色圈将它与白色轮廓分开。
+function completionIcon(x,y,unread) {
+    var nodes=[{circle:[x,y,11.5],fill:'#17191D'},
+        {group:[{path:CODEX_LOGO_PATH,fill:'#FFFFFF'}],scale:0.82,translate:[x,y]}];
+    if(unread)nodes.push({circle:[x+8.5,y-8,4.2],fill:'#17191D'},
+        {id:'codex-unread',circle:[x+8.5,y-8,3.1],fill:'#FF3B30'});
+    return nodes;
+}
+function brandedPin(alert,model) {
+    if(model.native&&alert.kind==='done')return {canvas:{width:28,height:26,nodes:completionIcon(13,13,true)}};
+    var a=readAppearance(model.settings),warning=alert.kind==='warning',color=warning?a.warning||'#F0AC83':a.success;
+    var width=warning?150:Math.max(124,a.pinWidth);
+    var nodes=[{circle:[11,11,10],fill:color,opacity:0.19},{group:[{path:CODEX_LOGO_PATH,fill:color}],scale:0.65,translate:[11,11]}];
+    var label=textNode((warning?'':'Codex ')+alert.text,27,15,Math.min(11,a.pinSize),color,width-28);
+    label.weight=600;nodes.push(label);
+    return {canvas:{width:width,nodes:nodes}};
+}
 function renderModule(model) {
     var now=model.now,snapshot=model.snapshot,warning=model.warning,tasks=model.tasks||[],all=model.allTasks||tasks,pin=model.pin,a=readAppearance(model.settings),offline=Boolean(warning),nodes=[];
     var p=a.padding,width=387-2*p,right=387-p,header=Math.max(44,a.titleSize+18),running=offline?0:all.filter(function(t){return isRunning(t,now);}).length,completed=all.filter(function(t){return t.status==='completed';}).length;
-    var top=offline?(snapshot?'来源离线 · 缓存数据':'等待连接'):running+' 运行中 · '+completed+' 已完成';
+    var waiting=all.filter(function(t){return t.status==='waiting';}).length;
+    var top=offline?(snapshot?'来源离线 · 缓存数据':'等待连接'):waiting?waiting+' 待审批 · '+running+' 运行中':running+' 运行中 · '+completed+' 已完成';
     var summaryWidth=Math.min(96,Math.max(64,width-265));
     var heading=textNode(model.title||'Codex',p+4,header-18,a.titleSize,'$text',Math.max(64,width-172-summaryWidth-12));heading.weight=700;nodes.push(heading);
     var summary=textNode(top,right-168,header-19,a.detail+1,offline?'#F0AC83':'$muted',summaryWidth);summary.align='right';nodes.push(summary);
@@ -469,115 +959,271 @@ function renderModule(model) {
         nodes.push(textNode(model.unconfigured?'连接 Codex，开始查看任务':'暂时无法读取任务与额度',p+4,header+30,a.size,'$text',width-8));
         nodes.push(textNode('http://127.0.0.1:17863/codex',p+4,header+64,a.detail+2,a.accent,width-8));
         nodes.push(textNode(model.unconfigured?'启动本机采集，在插件详情授权此地址':warning,p+4,header+96,a.detail+1,'$muted',width-8));
-        return styleOutput({status:{state:model.unconfigured?'idle':'offline',label:model.unconfigured?'待授权':'数据源离线',summary:top,note:'运行桥接包 setup-bridge.cmd，选择登录自启，再授权默认地址。'},canvas:{height:Math.min(a.panelHeight,Math.max(160,header+114)),nodes:nodes},pinned:pinOutput(0,pin,true,model.title,model.now,a)},a);
+        return styleOutput({status:{state:model.unconfigured?'idle':'offline',label:model.unconfigured?'待授权':'数据源离线',summary:top,note:'双击 CodexBridge.exe，选择登录自启，再授权预填地址。'},canvas:{height:Math.min(a.panelHeight,Math.max(160,header+114)),nodes:nodes},pinned:pinOutput(0,pin,true,model.title,model.now,a)},a);
     }
-    var content=[],windows=snapshot.windows||[],footerH=(warning||snapshot.error||a.update)?a.detail+15:10;
-    var titleBase=Math.max(a.size+4,18),metric1=titleBase+a.detail+8,metric2=metric1+a.detail+5;
-    var rowH=Math.max(a.rowHeight-(a.compact?6:0),metric2+7+a.gap);
+var y0=header-3,pages=model.pages||1,index=model.taskPage||0;
+    var jump=completionAction(model.alert,snapshot);
+    uiButton(nodes,'账号','accounts',p,y0,44,23,false,'切换岛仔共享的 Codex 额度账号');
+    if(!model.native){
+        var sum=model.stats&&model.stats.day.total;
+        uiButton(nodes,sum?'今日 '+formatTokens(sum)+' ›':'用量统计 ›','stats-day',p+50,y0,104,23,false,'查看日、周、月趋势和项目排行');
+    }else if(jump){
+        var hint=(model.alertCaption||model.alert.text)+' · '+(model.alert.count>1?'打开最近完成的会话':'打开对应的会话');
+        nodes.push({rect:[p+50,y0-2,32,28],r:12,fill:'#00000000',hit:{action:jump},hover:{hint:hint,fill:'#88888822'}});
+        nodes=nodes.concat(completionIcon(p+65,y0+12,!model.alert.read));
+        nodes.push({rect:[p+84,y0-2,26,28],r:7,fill:'#00000000',hit:{action:'dismiss-alert'},hover:{hint:'关闭完成提醒',fill:'#88888826'}});
+        var dismiss=textNode('×',p+97,y0+17,16,'$muted',20);dismiss.align='center';nodes.push(dismiss);
+    }else{
+        nodes.push(textNode('原生任务',p+54,y0+16,11,'$muted',78));
+    }
+    if(pages>1){
+        uiButton(nodes,'‹',index>0?'tasks-prev':null,right-109,y0,29,23,false,'上一页');
+        var pageNumber=textNode((index+1)+' / '+pages,right-54,y0+16,11,'$muted',46);pageNumber.align='center';nodes.push(pageNumber);
+        uiButton(nodes,'›',index+1<pages?'tasks-next':null,right-29,y0,29,23,false,'下一页');
+    }else{
+        var accountLabel=textNode(snapshot.quotaLabel||'桥接额度',right-3,y0+16,10,'$muted',width-163);accountLabel.align='right';nodes.push(accountLabel);
+    }
+    header+=27;
+    if(model.alert&&!jump){
+        var color=model.alert.kind==='done'?a.success:'#F0AC83';
+        nodes.push({rect:[p,header,width,28],r:8,fill:color,opacity:0.11});
+        nodes.push({group:[{path:CODEX_LOGO_PATH,fill:color}],scale:0.73,translate:[p+16,header+14]});
+        nodes.push(textNode(model.alertCaption||'Codex · '+model.alert.text,p+33,header+18,12,color,width-68));
+        nodes.push({rect:[right-30,header,30,28],r:7,fill:'#00000000',hit:{action:'dismiss-alert'},hover:{hint:'关闭提示',fill:'#88888826'}});
+        var close=textNode('×',right-15,header+19,16,'$muted',20);close.align='center';nodes.push(close);
+        header+=34;
+    }
+    var content=[],windows=snapshot.windows||[],showFooter=warning||snapshot.error||a.update||snapshot.nativeQuota;
+    var footerH=showFooter?a.detail+15:10;
+    var rowH=taskRowHeight(a);
     var quotaGeometry=quotaLayout(windows,a,width,model),quotaHeight=quotaGeometry.height;
-    var moreH=model.more>0?a.detail+6:0,available=a.panelHeight-header-quotaHeight-a.gap-footerH-moreH;
+    var available=a.panelHeight-header-quotaHeight-a.gap-footerH;
     // 普通布局让额度保持可见；纵排额度过高时，内容区整体滚动。
     var wholeScroll=available<Math.min(rowH,64),taskViewport=tasks.length?(wholeScroll?rowH*tasks.length:Math.min(rowH*tasks.length,available)):44;
-    var y=header,items=tasks.map(function(t){var info=taskState(t,now,offline);return {label:clean(t.project||'Codex 会话',28),detail:clean(info.text+' · '+usageSummary(t.turnUsage,t.usage).detail,80),state:info.state};});
+    var y=header,items=tasks.map(function(t){var info=taskState(t,now,offline);return {label:taskDisplayName(t),detail:clean(info.text+' · '+taskElapsed(t,now,offline)+(t.native?'':' · '+usageSummary(t.turnUsage,t.usage).detail),80),state:info.state};});
     function taskBlock(){
         if(!tasks.length){content.push(textNode('暂无运行任务',p+6,y+26,a.size,'$muted',width-12));y+=44;return;}
         var start=y,list=[];
         tasks.forEach(function(t){
-            var info=taskState(t,now,offline),usage=usageSummary(t.turnUsage,t.usage),planned=num(t.total)&&t.total>0&&num(t.done)&&t.done>=0&&t.done<=t.total;
             if(a.card)list.push({rect:[p,y,width,rowH-a.gap],r:a.radius,fill:'$card'});
-            list=list.concat(indicator(t,p+19,y+titleBase-4,now,offline,a));
-            list.push(textNode(t.project||'Codex 会话',p+39,y+titleBase,a.size,'$text',Math.max(100,width-164)));
-            var stateNode=textNode(info.text+(planned?' · '+t.done+'/'+t.total:''),right-14,y+titleBase-1,a.detail+1,info.state==='running'?a.accent:info.color,110);stateNode.align='right';list.push(stateNode);
-            var detailNode=textNode(usage.text,p+39,y+metric1,a.detail,'$muted',width-55);detailNode.hover={hint:clean(usage.tokenHint,40)};list.push(detailNode);
-            var contextNode=textNode(usage.second,p+39,y+metric2,a.detail,'$muted',width-55);contextNode.hover={hint:clean(usage.contextHint,40)};list.push(contextNode);y+=rowH;
+            list=list.concat(taskRowNodes(t,p,y,width,rowH,model,a));y+=rowH;
         });
         var group={id:'task-list',group:list,clip:[p,start,width,taskViewport]};if(rowH*tasks.length>taskViewport)group.scroll={axis:'y',content:rowH*tasks.length};content.push(group);y=start+taskViewport;
-        if(model.more>0){content.push(textNode('另有 '+model.more+' 个会话',p+6,y+a.detail-3,a.detail,'$muted',width-12));y+=moreH;}
     }
     var metrics=[];
     function quotaBlock(){
-        if(!windows.length){content.push(textNode('剩余额度未知 · 等待 Codex 上报',p+6,y+25,a.detail+2,'$muted',width-12));y+=44;return;}
+        if(!windows.length){content.push(textNode(snapshot.quotaLabel||'剩余额度未知 · 等待 Codex 上报',p+6,y+25,a.detail+2,'$muted',width-12));y+=44;return;}
         var count=quotaGeometry.columns,tileW=(quotaGeometry.tileArea-a.gap*(count-1))/count,start=y;
         windows.forEach(function(w,index){var tile=quotaTile(w,index,count,p+(index%count)*(tileW+a.gap),start+Math.floor(index/count)*(quotaGeometry.tileHeight+a.gap),tileW,snapshot,model,a,quotaGeometry.tileHeight);content=content.concat(tile.nodes);metrics.push({label:clean(tile.label,28),value:clean(tile.value,32)});});
         if(quotaGeometry.calendar){var cal=calendarNodes(quotaGeometry.calendar,right-quotaGeometry.calendarWidth,start,quotaGeometry.calendarWidth,a);content=content.concat(cal.nodes);}
         y+=quotaHeight;
     }
     if(a.quotaFirst){quotaBlock();y+=a.gap;taskBlock();}else{taskBlock();y+=a.gap;quotaBlock();}
-    var footer=warning||snapshot.error||('额度采样 '+timeText(snapshot.quotaAt/1000,model.offset)+' · 可见时每5秒同步');
-    if(warning||snapshot.error||a.update){content.push(textNode(footer,p+6,y+a.detail+8,a.detail,'$muted',width-12));y+=footerH;}else y+=10;
+    var sourceLabel=windows.length?(snapshot.quotaLabel||'额度')+' · '+timeText(snapshot.quotaAt/1000,model.offset)+' 采样 · ':'';
+    var footer=warning||snapshot.error||(sourceLabel+(model.native?'任务随 Hooks 更新':'任务可见时每 5 秒刷新'));
+    if(showFooter){content.push(textNode(footer,p+6,y+a.detail+8,a.detail,'$muted',width-12));y+=footerH;}else y+=10;
     var height=Math.max(150,Math.min(a.panelHeight,y));
     if(y>a.panelHeight){nodes.push({id:'page-content',group:content,clip:[0,header,387,a.panelHeight-header],scroll:{axis:'y',content:y-header}});}else nodes=nodes.concat(content);
-    var output={status:{state:offline?'offline':running?'running':completed?'succeeded':'idle',label:offline?'数据源离线':running?'任务运行中':completed?'近期任务已完成':'暂无运行任务',summary:top,metrics:metrics,items:items,note:clean(footer,120),observed_at:Math.floor(snapshot.observedAt/1000)},canvas:{height:height,nodes:nodes},pinned:pinOutput(running,pin,offline,model.title,model.now,a)};
+    var output={status:{state:offline?'offline':waiting?'paused':running?'running':completed?'succeeded':'idle',
+        label:offline?'数据源离线':waiting?'等待审批':running?'任务运行中':completed?'近期任务已完成':'暂无运行任务',
+        summary:top,metrics:metrics,items:items,note:clean(footer,120),observed_at:Math.floor(snapshot.observedAt/1000)},
+        canvas:{height:height,nodes:nodes,binds:model.binds||{}},pinned:pinOutput(running,pin,offline,model.title,model.now,a)};
+    if(waiting&&!offline)output.pinned=brandedPin({kind:'warning',text:'Codex '+waiting+' 项待审批'},model);
     if(warning||snapshot.error)output.status.alert=clean(warning||snapshot.error,120);
     return styleOutput(output,a);
+}
+function launchControl(nodes,app,y,a) {
+    var button={rect:[16,y,355,36],r:10,fill:app?a.accent:'$card'};
+    if(app)button.hit={action:'start-bridge'};
+    nodes.push(button);
+    var label=textNode(app?'开启桥接':'请先授权 CodexBridge.exe',193,y+23,13,app?'#121822':'$muted',330);
+    label.align='center';label.weight=600;nodes.push(label);
+}
+// 同一份脚本的无来源清单用于离线入口。官方主模块在回环来源失联时不能绘制画布。
+function renderStarter(input,settings,now,offset) {
+    var a=readAppearance(settings),native=nativeQuota(input,settings,now),app=bridgeApp(input);
+    var nodes=[],metrics=[],binds={},windows=native.windows||[],y=51;
+    nodes.push(textNode('Codex 助手',16,29,18,'$text',150));
+    uiButton(nodes,'账号','accounts',301,7,69,27);
+    nodes.push(textNode(input.codexTasks?'等待 Codex Hooks 上报，请在 Codex 确认信任后开始任务':'原生模式 · 在插件设置授权读取 Codex 任务状态',16,47,11,'$muted',355));
+    y=58;
+    if(windows.length){
+        var width=(355-(windows.length-1)*10)/windows.length;
+        windows.forEach(function(w,i){
+            var tile=quotaTile(w,i,windows.length,16+i*(width+10),y,width,
+                {quotaAt:native.at,nativeQuota:true,quotaStale:native.stale},{now:now,offset:offset,binds:binds},a,124);
+            nodes=nodes.concat(tile.nodes);metrics.push({label:tile.label,value:tile.value});
+        });
+        y+=143;
+    }
+    nodes.push(textNode(native.hint,16,y,12,'$muted',355));y+=15;
+    launchControl(nodes,app,y,a);y+=58;
+    nodes.push(textNode(app?'启动后回到「Codex 任务监控」查看任务':'插件设置 → 本机应用授权 → 添加应用',16,y,12,'$text',355));
+    nodes.push(textNode(app?'首次启动可选择登录自启':'选择 bridge 文件夹里的 CodexBridge.exe',16,y+22,11,'$muted',355));
+    return styleOutput({status:{state:'idle',label:'Codex 助手',summary:native.hint,metrics:metrics},
+        canvas:{height:y+40,nodes:nodes,binds:binds}},a);
 }
 function renderBridgeHelp(model,pinned) {
     var a=readAppearance(model.settings),nodes=[],ready=Boolean(model.snapshot)&&!model.warning;
     function line(text,y,size,color){nodes.push(textNode(text,16,y,size||12,color||'$text',355));}
     function button(text,x,y,width,hit){nodes.push({rect:[x,y,width,30],r:7,fill:'$card',hit:hit,hover:{fill:'$track'}});var t=textNode(text,x+width/2,y+20,11,a.accent,width-12);t.align='center';nodes.push(t);}
-    line('桥接一键配置',26,18);button('返回',318,6,53,{action:'bridge-back'});
-    line(ready?'已连接 · 桥接正在提供数据':model.unconfigured?'待连接 · 请启动桥接并授权':'来源离线 · 请检查桥接是否运行',58,12,ready?a.success:a.accent);
-    line('首次请在解压后的桥接包运行一键配置。',83,11,'$muted');
-    line('1. 首次使用：下载并完整解压桥接包',116,13);
-    button('复制下载链接',16,128,165,{copy:'https://github.com/yexiaoiqu/xiaotang-daozai-plugins/releases/tag/codex-bridge-v1.10.0'});
-    line('桥接未启动时无法更新；不开自启则需按次启动。',178,11,'$muted');
-    line('2. 双击 bridge\\setup-bridge.cmd',207,13);
-    line('首次选择登录自启：Y 开启，N 或回车不开启。',229,11,'$muted');
-    line('3. 在插件设置的「授权数据源」粘贴以下地址',258,12);
-    line('http://127.0.0.1:17863/codex',281,12,a.accent);
-    button('复制授权地址',16,298,165,{copy:'http://127.0.0.1:17863/codex'});
-    line('授权一次即可；选登录自启后无需每天手动启动。',346,11,'$muted');
-    return styleOutput({status:{state:ready?'idle':model.unconfigured?'idle':'offline',label:'桥接指引',summary:ready?'桥接已连接':'按步骤启动并授权本机地址',note:'此页面提供启动指引及地址复制，不会自动运行程序或授予权限。'},canvas:{height:358,nodes:nodes},pinned:pinned},a);
+    line('连接与授权',26,18);button('返回',318,6,53,{action:'bridge-back'});
+    var state=model.native?'原生任务 · 桥接仅供增强版使用':ready?'已连接 · '+(model.snapshot.bridgeVersion?'桥接 '+model.snapshot.bridgeVersion:'旧版桥接，建议更新'):'等待连接';
+    line(state,59,13,ready?a.success:a.accent);
+    line('插件设置 → 本机应用授权 → 添加应用',86,12);
+    line('选择配套的 bridge 文件夹中的 CodexBridge.exe',106,11,'$muted');
+    launchControl(nodes,model.app,120,a);
+    line('失联时从「Codex 助手」或双击 EXE 启动。',178,11,'$muted');
+    line('授权数据源 · 默认地址已预填',209,13);
+    line('http://127.0.0.1:17863/codex',235,12,a.accent);
+    button('复制地址',282,213,88,{copy:'http://127.0.0.1:17863/codex'});
+    line('额度来源',270,13);
+    line(model.snapshot&&model.snapshot.quotaLabel||'等待上报',292,12,a.accent);
+    line('在「AI 额度读取权限」共享 Codex 快照。',315,11,'$muted');
+    line('桥接仅监听本机，同机程序也能读取会话标识和用量。',338,11,'$muted');
+    return styleOutput({status:{state:'idle',label:'连接与授权',summary:state,note:'仅在点击后请求岛仔启动已授权的应用。'},canvas:{height:356,nodes:nodes},pinned:pinned},a);
 }
 function refresh(input) {
+    return renderPlugin(input,false);
+}
+function renderPlugin(input,isAction) {
     input=input||{};
-    var s=input.settings||{}, source=input.source||{}, now=num(input.now)?input.now:Date.now();
+    var source=input.source||{},now=num(input.now)?input.now:Date.now();
     var offset=input.tz&&num(input.tz.offset_minutes)?input.tz.offset_minutes:480;
-    var title=clean(s.title||'Codex',24),old=input.storage&&input.storage.version===1?input.storage:{};
-    var colorState=colorActions(input,old,s),styleState=styleActions(input,old,s),renderSettings={},actionId=input.action&&input.action.id||'';
-    if(actionId==='edit-style'||styleState.toggle&&!old.styleEditorToggle)colorState.editor=null;
-    else if(actionId==='edit-colors'||colorState.toggle&&!old.colorEditorToggle)styleState.editor=null;
-    else if(styleState.editor)colorState.editor=null;
-    Object.keys(s).forEach(function(key){renderSettings[key]=s[key];});renderSettings.__colors=colorState.colors;
-    Object.keys(styleState.saved).forEach(function(key){renderSettings[key]=styleState.saved[key];});
-    var pin=old.pin===true;
-    if(input.action&&input.action.id==='pin') pin=!pin;
-    var snapshot=null,warning='',unconfigured=source.status==='unconfigured'||!source.status;
-    if(source.status==='ready') {
+    var native=!input.source&&(input.codexTasks||Array.isArray(input.localApps)&&Array.isArray(input.quotaAccounts))?true:false;
+    var old=input.storage&&input.storage.version===1?input.storage:{};
+    var s=Object.assign({},input.settings||{}),id=input.action&&input.action.id||'';
+    var accounts=pickAccount(input,s,old,id);
+    if(accounts.stored){
+        s['quota-account']=accounts.alias;
+        s['quota-source']='native';
+    }
+    if(native)s['quota-source']='native';
+    var title=clean(s.title||'Codex',24),snapshot=null,feed=null,warning='',unconfigured=false;
+    if(native){
+        if(input.codexTasks&&input.codexTasks.connected)snapshot=nativeSnapshot(input.codexTasks,old.snapshot,now);
+    }else if(source.status==='ready') {
         try {
             var data=JSON.parse(source.text);
             if(data.schema!==1||!Array.isArray(data.tasks)||!Array.isArray(data.windows)||!num(data.observedAt)) throw new Error('格式');
             if(data.tasks.length>32||data.windows.length>3||Math.abs(now-data.observedAt)>300000) throw new Error('时效');
             snapshot={observedAt:data.observedAt,quotaAt:data.quotaAt,error:clean(data.error,80),
-                tasks:uniqueTasks(data.tasks.map(function(t){return {id:clean(t.id,64),project:clean(t.project,32),status:clean(t.status,20),updatedAt:t.updatedAt,completedAt:t.completedAt,done:t.done,total:t.total,usage:normalizeTokenUsage(t.usage),turnUsage:normalizeTokenUsage(t.turnUsage),usageAt:tokenNumber(t.usageAt)};})),
+                tasks:uniqueTasks(data.tasks.map(function(t){return {id:clean(t.id,64),project:clean(t.project,32),status:clean(t.status,20),updatedAt:t.updatedAt,completedAt:t.completedAt,startedAt:tokenNumber(t.startedAt),done:t.done,total:t.total,usage:normalizeTokenUsage(t.usage),turnUsage:normalizeTokenUsage(t.turnUsage),usageAt:tokenNumber(t.usageAt)};})),
                 windows:data.windows.map(function(w){return {label:clean(w.label,20),remainingPct:w.remainingPct,resetAt:w.resetAt};})};
-        } catch(_){warning='数据无效或已过期，请检查本机采集';}
-    } else warning=unconfigured?'请授权数据源':'桥接离线，点右上角「桥接」查看一键配置';
-    if(!unconfigured&&!snapshot&&old.snapshot&&Array.isArray(old.snapshot.tasks)&&Array.isArray(old.snapshot.windows)) snapshot=old.snapshot;
-    if(snapshot)snapshot.tasks=uniqueTasks(snapshot.tasks);
-    var filter=String(s.project||'').trim().toLowerCase();if(filter==='*')filter='';
+            snapshot.bridgeVersion=clean(data.bridgeVersion,16);
+            if(typeof data.completionEpoch==='string'&&data.completionEpoch&&num(data.completionCursor)&&
+                data.completionCursor>=0&&Math.floor(data.completionCursor)===data.completionCursor&&Array.isArray(data.completions)){
+                snapshot.completionEpoch=clean(data.completionEpoch,64);
+                snapshot.completionCursor=data.completionCursor;
+                feed={epoch:snapshot.completionEpoch,cursor:snapshot.completionCursor,events:data.completions.slice(-32)};
+            }
+        } catch(_){snapshot=null;warning='数据无效或已过期，请检查本机采集';}
+    }else{
+        unconfigured=source.status==='unconfigured'||!source.status;
+        warning=unconfigured?'请授权数据源':'桥接离线，点右上角「桥接」查看一键配置';
+    }
+    if(!native&&!unconfigured&&!snapshot&&old.snapshot&&Array.isArray(old.snapshot.tasks)&&Array.isArray(old.snapshot.windows))snapshot=old.snapshot;
+    if(snapshot)stampTasks(snapshot,old.snapshot,now);
+
+    var colorState=colorActions(input,old,s),styleState=styleActions(input,old,s);
+    var settings=Object.assign({},s,styleState.saved,{__colors:colorState.colors});
+    var page=old.page||'home',pin=old.pin===true;
+    if(id==='pin')pin=!pin;
+    if(id==='edit-style'||styleState.toggle&&!old.styleEditorToggle)colorState.editor=null;
+    else if(id==='edit-colors'||colorState.toggle&&!old.colorEditorToggle)styleState.editor=null;
+    else if(styleState.editor)colorState.editor=null;
+    if(styleState.editor||colorState.editor||id==='bridge-back'||id.indexOf('account-')===0)page='home';
+    if(/^(home|bridge-help|accounts|stats-(day|week|month)|detail-[a-z0-9-]+)$/.test(id))page=id;
+    if(native&&page.indexOf('stats-')===0||!snapshot&&page.indexOf('detail-')===0)page='home';
+    var delta=Math.min(12,Math.max(0,(old.monthDelta||0)+(id==='month-next'?1:id==='month-prev'?-1:0)));
+    if(id==='month-now')delta=0;
+    var filter=String(s.project||'').trim().toLowerCase();if(filter==='*'||native)filter='';
     var all=snapshot?snapshot.tasks.filter(function(t){return !filter||t.project.toLowerCase().indexOf(filter)>=0;}):[];
     var keep=Number(s['keep-done']);if(!isFinite(keep)||s['keep-done']===undefined)keep=5;keep=Math.max(0,Math.min(60,keep))*60000;
     var visible=all.filter(function(t){return t.status!=='completed'||(keep>0&&now-(num(t.completedAt)?t.completedAt:t.updatedAt)<=keep);});
-    visible.sort(function(a,b){function rank(t){return isRunning(t,now)?0:t.status==='waiting'?1:t.status==='interrupted'?2:t.status==='completed'?3:4;}return rank(a)-rank(b)||b.updatedAt-a.updatedAt;});
-    var count=Math.max(1,Math.min(5,Number(s['max-tasks'])||3)),rows=visible.slice(0,count);
-    var model={now:now,offset:offset,title:title,snapshot:snapshot,warning:warning,unconfigured:unconfigured,
-        tasks:rows,allTasks:visible,more:Math.max(0,visible.length-rows.length),pin:pin,settings:renderSettings};
-    var bridgeHelp=actionId==='bridge-help'||old.bridgeHelp===true;
-    if(actionId==='bridge-back'||actionId==='edit-style'||actionId==='edit-colors'||styleState.toggle&&!old.styleEditorToggle||colorState.toggle&&!old.colorEditorToggle)bridgeHelp=false;
-    if(actionId==='bridge-help'){styleState.editor=null;colorState.editor=null;bridgeHelp=true;}
-    var output=renderModule(model);
-    if(bridgeHelp)output=renderBridgeHelp(model,output.pinned);
-    if(styleState.editor)output=renderStyleEditor(styleState.editor,model);
-    if(colorState.editor){var colorView=renderColorEditor(colorState.editor);output.status=colorView.status;output.canvas=colorView.canvas;output.pinned=null;}
+    function rank(t){return t.status==='waiting'?0:isRunning(t,now)?1:t.status==='interrupted'?2:t.status==='completed'?3:4;}
+    visible.sort(function(a,b){return rank(a)-rank(b)||b.updatedAt-a.updatedAt;});
+    var count=Math.max(1,Math.min(5,Math.floor(Number(s['max-tasks']))||3)),pages=Math.max(1,Math.ceil(visible.length/count));
+    var index=Math.max(0,Math.min(pages-1,(old.taskPage||0)+(id==='tasks-next'?1:id==='tasks-prev'?-1:0)));
+    var rows=visible.slice(index*count,(index+1)*count);
+    var view=snapshot?quotaView(snapshot,input,s,now):null;
+    if(view&&/^日志读取受限或起点缺失/.test(view.error)&&!rows.some(function(t){return !t.turnUsage||!num(t.turnUsage.totalTokens);}))view.error='';
+    var stats=native?null:collectStats(old.stats,warning?null:snapshot,now,offset);
+    var model={now:now,offset:offset,title:title,snapshot:view,warning:warning,unconfigured:unconfigured,app:bridgeApp(input),
+        tasks:rows,allTasks:visible,pin:pin,settings:settings,monthDelta:delta,taskPage:index,pages:pages,native:native,stats:stats,binds:{}};
+    var completion=snapshot?completionNotice(old,snapshot,all,s,now,warning,feed):null;
+    if(native&&!snapshot)model.snapshot=quotaView({windows:[]},input,s,now);
+    var alerts=alertsFor(model,old,accounts.key,completion,id==='dismiss-alert');
+    // 只标记用户实际点到的那一次完成。点击与后一轮完成交错时保留新红点。
+    var jump=completionAction(alerts.active,snapshot),prior=old.alerts&&old.alerts.active;
+    var openDone=isAction&&jump&&id===jump&&prior&&!completion.count&&prior.target===alerts.active.target&&
+        prior.completedAt===alerts.active.completedAt&&id===completionAction(prior,old.snapshot);
+    if(openDone)alerts.active=Object.assign({},alerts.active,{read:true});
+    model.alert=alerts.active;
+    // 胶囊只显示当前状态。上轮记录在展开页单独保留，不能把跳转动作绑到正在运行的胶囊上。
+    var target=completionTarget(model.alert,snapshot);
+    var busy=visible.some(function(t){return t.status==='waiting'||isRunning(t,now);});
+    var showDonePin=model.alert&&model.alert.kind==='done'&&!model.alert.read&&!busy&&!warning&&(!native||target&&target.status==='completed');
+    if(model.alert&&model.alert.kind==='done'&&!showDonePin){
+        if(target&&target.status!=='completed')model.alertCaption='上轮完成于 '+timeText(target.completedAt/1000,offset).slice(-5);
+        else if(target&&model.alert.count===1)model.alertCaption=target.project+' 已完成';
+        else model.alertCaption='最近完成 '+model.alert.count+' 项';
+    }
+    var output=native&&!snapshot?renderStarter(input,s,now,offset):renderModule(model);
+    var pinned=output.pinned;
+    if(page==='bridge-help')output=renderBridgeHelp(model,pinned);
+    if(page==='accounts')output=accountPage(model,accounts,pinned);
+    if(page.indexOf('stats-')===0&&stats)output=renderStats(model,stats,page.slice(6),pinned);
+    if(page.indexOf('detail-')===0){
+        var matches=all.filter(function(t){return t.key===page.slice(7);});
+        if(matches.length===1)output=renderTaskDetail(model,matches[0],pinned);
+        else page='home';
+    }
+    if(styleState.editor&&snapshot)output=renderStyleEditor(styleState.editor,model);
+    if(colorState.editor&&snapshot){var colorView=renderColorEditor(colorState.editor);output.status=colorView.status;output.canvas=colorView.canvas;}
+    if(showDonePin||alerts.active&&alerts.active.kind==='warning')output.pinned=brandedPin(alerts.active,model);
+    else if(!output.pinned&&pinned)output.pinned=pinned;
+    if(openDone)output.openCodexTask={id:alerts.active.target};
+    // 主插件保留旧版 notice 声明以兼容原位升级。仅助手可在开启额外弹窗后提交通知。
+    // 原版负责 60 秒限频，弹窗关闭后仍可通过下方的常驻入口打开会话。
+    if(jump&&completion&&completion.count&&s['completion-popup']==='true'){
+        var finished=completion.latest;
+        var caption=completion.count===1?'任务已完成':completion.count+' 项任务已完成';
+        var tip=showDonePin&&input.supports_pinned_primary===true?'收起通知后，点击岛上的 ChatGPT 图标，回到最近完成的会话。':
+            '打开「Codex 助手」，点击账号旁的 ChatGPT 图标，回到最近完成的会话。';
+        output.notice={id:'done-'+finished.at+'-'+shortKey(finished.id),icon:'flag',title:caption,
+            body:timeText(finished.at/1000,offset)+' · '+caption+'\n\n'+tip};
+    }
+    if(showDonePin&&jump&&input.supports_pinned_primary===true){
+        // 原版胶囊只支持整块主点击，且必须与本次状态页动作同名。
+        var label='回到会话';
+        output.status.actions=(output.status.actions||[]).concat([{id:jump,label:label}]);
+        output.pinned.primary={action:jump,label:label};
+    }
     output.storage={version:1,pin:pin,customColors:colorState.colors,colorEditor:colorState.editor,colorEditorToggle:colorState.toggle,
-        customStyle:styleState.saved,styleEditor:styleState.editor,styleEditorToggle:styleState.toggle,bridgeHelp:bridgeHelp};
-    if(snapshot){var completion=completionNotice(old,snapshot,all,s,now,warning,input.supports_codex_notice);output.storage.snapshot=snapshot;
-        output.storage.completionSeen=completion.completionSeen;output.storage.pendingNotices=completion.pendingNotices;output.storage.lastNoticeAt=completion.lastNoticeAt;
-        if(completion.notice)output.notice=completion.notice;}
+        customStyle:styleState.saved,styleEditor:styleState.editor,styleEditorToggle:styleState.toggle,page:page,monthDelta:delta,taskPage:index,alerts:alerts};
+    if(accounts.stored)output.storage.account=accounts.stored;
+    if(stats)output.storage.stats=stats;
+    if(snapshot){
+        output.storage.snapshot=snapshot;
+        output.storage.completionSeen=completion.completionSeen;
+    }
     return output;
 }
-function action(input) { return refresh(input); }
+function action(input) {
+    var output=renderPlugin(input,true),id=input.action&&input.action.id||'';
+    if(id==='start-bridge'){
+        var app=bridgeApp(input);
+        if(app)output.launchApp=app;
+    }
+    // 宿主会再次核对当前授权和快照。撤权、过期、键冲突时不发起跳转。
+    var snapshot=output.storage.snapshot;
+    if(id.indexOf('open-')===0&&snapshot&&snapshot.native&&input.storage&&input.storage.page==='detail-'+id.slice(5)){
+        var matches=snapshot.tasks.filter(function(t){return t.key===id.slice(5)&&t.canOpen;});
+        if(matches.length===1)output.openCodexTask={id:matches[0].id};
+    }
+    return output;
+}
 
 // Node 分支与 QuickJS 隔离。只有带 --bridge 的 Node 进程会启动服务。
 function startBridge() {
@@ -588,9 +1234,36 @@ function startBridge() {
     var port = Number(option("--port", "17863"));
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("端口必须在1024至65535之间");
     var limits={fileBytes:2*1024*1024,scanBytes:8*1024*1024,lineBytes:64*1024,files:32,directoryEntries:4096};
-    var cache = new Map(), result, lastScan;
+    var cache = new Map(), result, lastScan, bridgeVersion = '1.12.0';
+    var sessionRoot=path.join(root,'sessions'),resumed=new Map();
+    // 日志目录按会话创建日分组。旧会话只追踪文件监听器报告的新活动，不遍历历史目录。
+    function trackResumed(file) {
+        var m=/^(\d{4})[\\/](\d{2})[\\/](\d{2})[\\/](rollout-[a-zA-Z0-9_-]+\.jsonl)$/.exec(String(file));
+        if(!m)return;
+        var now=Date.now(),date=m[1]+'-'+m[2]+'-'+m[3];
+        if(date>=new Date(now-7*86400000).toISOString().slice(0,10))return;
+        var full=path.join(sessionRoot,m[1],m[2],m[3],m[4]);
+        resumed.delete(full);
+        resumed.set(full,now);
+        if(resumed.size>limits.files)resumed.delete(resumed.keys().next().value);
+    }
+    var boot = Date.now(), completionEpoch = boot + '-' + process.pid, completionCursor = 0;
+    var completions = [], recentCompletions = new Set(), latestCompletion = new Map();
+    function rememberCompletion(r, at, incremental) {
+        var key = r.id + ':' + at, latest = latestCompletion.get(r.id) || 0;
+        // 重读文件时忽略旧历史。连续增量以实际读到的顺序为准，允许日志延迟落盘。
+        if (recentCompletions.has(key) || (!incremental && (at <= latest || (result && at <= boot)))) return;
+        recentCompletions.add(key);
+        if (recentCompletions.size > 512) recentCompletions.delete(recentCompletions.values().next().value);
+        latestCompletion.delete(r.id);
+        latestCompletion.set(r.id, Math.max(at, latest));
+        if (latestCompletion.size > 128) latestCompletion.delete(latestCompletion.keys().next().value);
+        completions.push({id:r.id, project:r.project, at:at});
+        if (completions.length > 32) completions.shift();
+        completionCursor++;
+    }
     function invalidate(r) {
-        r.historyComplete=false;r.turnBaseline=null;r.turnUsage=null;r.usage=null;
+        r.historyComplete=false;r.turnBaseline=null;r.turnUsage=null;r.usage=null;r.turnStartedAt=null;
         r.turnOpen=true;r.status='unknown';r.done=0;r.total=0;delete r.completedAt;
     }
     function parseFile(file, stat, budget) {
@@ -599,7 +1272,8 @@ function startBridge() {
         if (sameFile && prev.size === stat.size && prev.mtime === stat.mtimeMs) return prev;
         var incremental = sameFile && prev.size>=0 && stat.size > prev.size;
         var allowance=Math.min(limits.fileBytes,limits.scanBytes-budget.bytesRead);
-        function fresh(){return {id:path.basename(file,'.jsonl').slice(-36),project:'Codex',status:'unknown',updatedAt:stat.mtimeMs,done:0,total:0,historyComplete:true};}
+        // 文件修改时间用于挑选日志和识别变动，复制旧日志不能让已停滞的任务变为活跃。
+        function fresh(){return {id:path.basename(file,'.jsonl').slice(-36),project:'Codex',status:'unknown',updatedAt:0,done:0,total:0,historyComplete:true};}
         var r=incremental?JSON.parse(JSON.stringify(prev)):fresh();
         if(allowance===0){
             invalidate(r);r.size=incremental?prev.size:-1;r.mtime=incremental?prev.mtime:0;
@@ -608,7 +1282,7 @@ function startBridge() {
         var position=incremental?prev.size:0,skipLine=incremental&&prev.skipLine===true;
         var carry=incremental?Buffer.from(prev.pendingBytes||'','base64'):Buffer.alloc(0);
         if(stat.size-position>allowance){
-            r=fresh();invalidate(r);position=stat.size-allowance;skipLine=true;carry=Buffer.alloc(0);budget.truncatedFiles++;
+            invalidate(r);position=stat.size-allowance;skipLine=true;carry=Buffer.alloc(0);budget.truncatedFiles++;
         }
         function consume(e) {
             var p = e.payload || {}, at = Date.parse(e.timestamp); if (!isFinite(at)) return;
@@ -617,16 +1291,21 @@ function startBridge() {
             if (e.type === "event_msg") {
                 recordTokenEvent(r,p,at);
                 if (p.type === "task_started" || p.type === "turn_started" || p.type === "user_message") { r.status = "running"; r.total = 0; r.done = 0; }
-                if (p.type === "task_complete" || p.type === "turn_complete") { r.status = "completed"; r.completedAt = at; }
+                if (p.type === "task_complete" || p.type === "turn_complete") {
+                    r.status = "completed"; r.completedAt = at;
+                    rememberCompletion(r, at, incremental);
+                }
                 if (p.type === "turn_aborted") r.status = "interrupted";
                 if (p.type === "token_count" && p.rate_limits && (!p.rate_limits.limit_id || p.rate_limits.limit_id === "codex")) {
-                    r.quotaAt = at;
-                    r.windows = [p.rate_limits.primary, p.rate_limits.secondary].flatMap(function (w, i) {
+                    var windows = [p.rate_limits.primary, p.rate_limits.secondary].flatMap(function (w, i) {
                         if (!w || !num(w.used_percent) || w.used_percent < 0 || w.used_percent > 100) return [];
                         var m = w.window_minutes;
                         var label = num(m) && m > 0 ? (m % 1440 === 0 ? m / 1440 + "天" : m % 60 === 0 ? m / 60 + "小时" : m + "分钟") : (i ? "周期二" : "周期一");
-                        return [{ label: label, remainingPct: 100 - w.used_percent, resetAt: w.resets_at }];
+                        return [{ label: label, remainingPct: 100 - w.used_percent, resetAt: num(w.resets_at) ? w.resets_at : null }];
                     });
+                    if (windows.length && (!num(r.quotaAt) || at >= r.quotaAt)) {
+                        r.windows = windows; r.quotaAt = at;
+                    }
                 }
                 if (r.status === "unknown" && (p.type === "agent_message" || p.type === "token_count")) r.status = "running";
                 r.updatedAt = Math.max(r.updatedAt || 0, at);
@@ -667,7 +1346,22 @@ function startBridge() {
     }
     function scan() {
         var now = Date.now(), files = [], error = "";
-        var budget={bytesRead:0,maxFileBytes:0,filesRead:0,truncatedFiles:0,deferredFiles:0,entriesExamined:0};
+        var budget={bytesRead:0,maxFileBytes:0,filesRead:0,truncatedFiles:0,deferredFiles:0,entriesExamined:0,resumedFiles:0};
+        resumed.forEach(function(changed,file){
+            if(now-changed>3600000){resumed.delete(file);return;}
+            budget.entriesExamined++;
+            try{
+                var dir=sessionRoot,parts=path.relative(sessionRoot,file).split(path.sep);
+                for(var j=0;j<3;j++){
+                    dir=path.join(dir,parts[j]);
+                    var folderStat=fs.lstatSync(dir);
+                    if(!folderStat.isDirectory()||folderStat.isSymbolicLink()){resumed.delete(file);return;}
+                }
+                var stat=fs.lstatSync(file);
+                if(!stat.isFile()||stat.isSymbolicLink()||stat.mtimeMs<changed-60000){resumed.delete(file);return;}
+                files.push({file:file,stat:stat});budget.resumedFiles++;
+            }catch(_){resumed.delete(file);}
+        });
         for (var day = 0; day < 8 && budget.entriesExamined<limits.directoryEntries; day++) {
             var d = new Date(now - day * 86400000).toISOString().slice(0, 10).split("-");
             var folder = path.join(root, "sessions", d[0], d[1], d[2]),dir=null;
@@ -686,27 +1380,36 @@ function startBridge() {
         files.sort(function (a, b) { return b.stat.mtimeMs - a.stat.mtimeMs; });
         var selected = files.slice(0, limits.files), records = [];
         selected.forEach(function (f) { try { records.push(parseFile(f.file, f.stat, budget)); } catch (_) { error = "部分日志读取失败，将在下次重试"; } });
-        if(records.some(function(r){return r.historyComplete===false;}))error='日志读取受限或起点缺失，部分本轮用量未知';
         lastScan=budget;
         var keep = new Set(selected.map(function (f) { return f.file; }));
         cache.forEach(function (_, key) { if (!keep.has(key)) cache.delete(key); });
         var quota = records.filter(function (r) { return r.windows && r.windows.length; }).sort(function (a, b) { return b.quotaAt - a.quotaAt; })[0];
         records=uniqueTasks(records);
+        if(!error && records.some(function(r){return r.historyComplete===false && (!r.turnBaseline || !num(r.turnBaseline.totalTokens));}))
+            error='日志读取受限或起点缺失，部分本轮用量未知';
         records.sort(function (a, b) { return ((b.status === "running") - (a.status === "running")) || b.updatedAt - a.updatedAt; });
-        result = { schema: 1, observedAt: now, quotaAt: quota ? quota.quotaAt : null, windows: quota ? quota.windows : [], error: error,
-            tasks: records.map(function (r) { return { id: r.id, project: r.project, status: r.status, updatedAt: r.updatedAt, completedAt: r.completedAt, done: r.done, total: r.total, usage: r.usage || null, turnUsage: r.turnUsage || null, usageAt: r.usageAt || null }; }) };
+        result = { schema: 1, bridgeVersion: bridgeVersion, observedAt: now, quotaAt: quota ? quota.quotaAt : null, windows: quota ? quota.windows : [], error: error,
+            completionEpoch: completionEpoch, completionCursor: completionCursor, completions: completions,
+            tasks: records.map(function (r) { return { id: r.id, project: r.project, status: r.status, updatedAt: r.updatedAt, startedAt: r.turnStartedAt || null, completedAt: r.completedAt, done: r.done, total: r.total, usage: r.usage || null, turnUsage: r.turnUsage || null, usageAt: r.usageAt || null }; }) };
     }
     scan();
     // 文件变动触发采集；1秒轮询兜底。请求时再按需检查，避免双重轮询延迟。
     var scanPending=null,lastScanAt=Date.now(),watcher=null;
     function update(){scan();lastScanAt=Date.now();}
     function schedule(){if(!scanPending)scanPending=setTimeout(function(){scanPending=null;update();},100);}
-    try{watcher=fs.watch(path.join(root,'sessions'),{recursive:true},function(event,file){if(!file||String(file).endsWith('.jsonl'))schedule();});watcher.on('error',function(){if(watcher){watcher.close();watcher=null;}});}catch(_){}
+    try{
+        watcher=fs.watch(sessionRoot,{recursive:true},function(event,file){
+            if(file&&!String(file).endsWith('.jsonl'))return;
+            if(file)trackResumed(file);
+            schedule();
+        });
+        watcher.on('error',function(){if(watcher){watcher.close();watcher=null;}});
+    }catch(_){}
     var timer = setInterval(update, 1000);
     var server = http.createServer(function (req, res) {
         // 禁止网页跨域读取；固定Host防止DNS rebinding。不开放任何写接口。
         if (req.headers.origin || req.headers.host !== "127.0.0.1:" + port) { res.writeHead(403); res.end(); return; }
-        if(req.method==='GET'&&req.url==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({service:'daozai-codex-bridge',version:'1.10.0',limits:limits,scan:lastScan,endpoint:'http://127.0.0.1:'+port+'/codex',pid:process.pid,scanIntervalMs:1000}));return;}
+        if(req.method==='GET'&&req.url==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({service:'daozai-codex-bridge',version:bridgeVersion,limits:limits,scan:lastScan,endpoint:'http://127.0.0.1:'+port+'/codex',pid:process.pid,scanIntervalMs:1000}));return;}
         if (req.method !== "GET" || req.url !== "/codex") { res.writeHead(404); res.end(); return; }
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         if(Date.now()-lastScanAt>200)update();
