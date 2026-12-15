@@ -31,5 +31,6 @@
   "xiaogua.ai": "在 AI 额度页和岛上查看小米 MiMo 的 API 余额，可切换总余额和可消费余额。使用前需授权小米 MiMo 余额 API Key。",
   "zhongzhuojun.service": "在岛仔状态页查看 Linux 和 macOS 设备的性能。需在 Windows 端用 Node.js 启动配套采集器，并配置 OpenSSH。采集器仅监听本机，提供性能及进程读数。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/66873649813c959caa5f30da60af2f374d3036ff/plugins/zhongzhuojun.service/README.md",
   "dearjackguan.codex-reset": "查看 Codex 额度重置预告、最近一次重置和近 90 天统计。数据来自 AIHOT 社区监测，不读取个人账户额度。",
-  "mchose.g98v3-battery": "在状态页和岛上常驻位查看鼠标、键盘的电量和充电状态，电量低于 20% 时提醒。需另行启动本机读取服务，并在插件详情中授权数据源。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/f4f5cb210fd22c3c8a8ec5cbc6345b2f28cf7009/plugins/mchose.g98v3-battery/README.md"
+  "mchose.g98v3-battery": "在状态页和岛上常驻位查看鼠标、键盘的电量和充电状态，电量低于 20% 时提醒。需另行启动本机读取服务，并在插件详情中授权数据源。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/f4f5cb210fd22c3c8a8ec5cbc6345b2f28cf7009/plugins/mchose.g98v3-battery/README.md",
+  "keyywang1.token-monitor-usage": "需先配置兼容的 JSON 快照，Token Monitor 原版不会自动导出。常驻显示统计日和累计 Token 用量，展开可看各工具明细。"
 }
