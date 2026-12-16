@@ -90,49 +90,35 @@ function cleanText(value) {
   if (typeof value !== "string") return "";
   return Array.from(value.replace(/[\x00-\x1f\x7f]/g, "").trim()).slice(0, MAX_NOTE).join("");
 }
-// 计算字符串的 UTF-8 字节数，用于写入前核对宿主 256 KiB 私有存储上限
+// 计算字符串的 UTF-8 字节数，用于写入前核对宿主 256 KiB 私有存储上限。
+// 逐 UTF-16 码元累加并识别代理对，避免 Array.from 构造十万级数组拖慢接近上限的存储
 function utf8Bytes(text) {
   var bytes = 0;
-  var chars = Array.from(text);
-  for (var i = 0; i < chars.length; i++) {
-    var cp = chars[i].codePointAt(0);
-    if (cp < 0x80) bytes += 1;
-    else if (cp < 0x800) bytes += 2;
-    else if (cp < 0x10000) bytes += 3;
-    else bytes += 4;
+  for (var i = 0; i < text.length; i++) {
+    var c = text.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < text.length) {
+      var lo = text.charCodeAt(i + 1);
+      if (lo >= 0xDC00 && lo <= 0xDFFF) { bytes += 4; i++; }
+      else bytes += 3;
+    } else bytes += 3;
   }
   return bytes;
 }
-function cleanEntries(raw) {
+// 写入前只做一次浅拷贝：不修改宿主传入的对象，也不逐条重建/裁剪历史记录。
+// 已有记录是插件上次写出的规范化数据，容量核对会按最终整体直接判断，不静默裁掉任何一条。
+function copyEntries(raw) {
   var out = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (var key in raw) {
-    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
-    var idx = -1;
-    if (/^\d+$/.test(key)) {
-      idx = toInt(key, -1);
-      if (idx < 0 || idx > 2932896) continue; // 10000-01-01 之前
-    } else {
-      idx = parseDay(key);
-      if (idx === null) continue;
-    }
-    var item = raw[key];
-    if (!item || typeof item !== "object") continue;
-    var note = cleanText(item.n);
-    var mark = item.m === true || item.m === 1;
-    var emoji = -1;
-    if (typeof item.e === "number" && item.e >= 0 && item.e < EMOJIS.length && Math.floor(item.e) === item.e) emoji = item.e;
-    if (!note && !mark && emoji < 0) continue;
-    out[idx] = { n: note, m: mark, e: emoji };
+    if (Object.prototype.hasOwnProperty.call(raw, key)) out[key] = raw[key];
   }
-  var keys = Object.keys(out).map(function (k) { return toInt(k, 0); }).sort(function (a, b) { return b - a; });
-  if (keys.length > MAX_ENTRIES) keys = keys.slice(0, MAX_ENTRIES);
-  var kept = {};
-  for (var i = 0; i < keys.length; i++) kept[String(keys[i])] = out[String(keys[i])];
-  return kept;
+  return out;
 }
 function entryAt(entries, idx) {
-  return entries[String(idx)] || null;
+  // 兼容历史数据里以日期字符串作键的存储，避免跳过规范化后读不到旧记录
+  return entries[String(idx)] || entries[dayKey(idx)] || null;
 }
 // 已标记只看手动标记位 m：备注 n 与表情 e 是独立状态，不能让按钮/统计把「记下」当成「标记」
 function isMarked(entry) {
@@ -154,7 +140,11 @@ function compute(input) {
   var form = act.form && typeof act.form === "object" ? act.form : {};
   var nowIdx = todayIndex(input);
   var nowDate = civilFromDays(nowIdx);
-  var entries = cleanEntries(saved.entries);
+  // 只有写入类操作才需要规范化与容量核对。普通刷新直接复用宿主传入的、本插件上次写出的
+  // 已规范化存储，避免对接近上限的已有记录（如 314 条 × 200 个四字节 emoji）做全量重建导致计算超时。
+  var writesEntries = id === "save" || id === "toggle" || id === "delete" || /^emoji_\d+$/.test(id);
+  var rawEntries = saved.entries && typeof saved.entries === "object" && !Array.isArray(saved.entries) ? saved.entries : {};
+  var entries = writesEntries ? copyEntries(rawEntries) : rawEntries;
 
   var view = parseDay(saved.view);
   var viewYear = view === null ? nowDate.y : civilFromDays(view).y;
@@ -172,11 +162,8 @@ function compute(input) {
   // 卡片关闭标志：点关闭入口后收起，跨次保留；换日期/切月/记下时自动重新展开
   var cardClosed = saved.card_closed === "1" || saved.card_closed === true;
   if (id === "close_card") cardClosed = true;
-  // 写入前快照：容量不足时回滚到操作前的记录，保证不静默裁掉已有数据
-  var entriesBefore = {};
-  for (var bk in entries) {
-    if (Object.prototype.hasOwnProperty.call(entries, bk)) entriesBefore[bk] = entries[bk];
-  }
+  // 回滚目标是操作前的原始存储（不复制、不裁剪），容量不足时原样保留用户已有记录
+  var entriesBefore = writesEntries ? rawEntries : null;
 
   if (id === "prev" || id === "next") {
     var moved = shiftMonth(viewYear, viewMonth, id === "prev" ? -1 : 1);
@@ -266,7 +253,6 @@ function compute(input) {
   // 容量核对：用最终要落盘的数据同时核对条数与 UTF-8 字节数；写不下时回滚并明确提示，
   // 保留原有记录与当前输入，绝不静默裁掉数据。
   var capacityMsg = "";
-  var writesEntries = id === "save" || id === "toggle" || id === "delete" || /^emoji_\d+$/.test(id);
   if (writesEntries) {
     var entryCount = 0;
     for (var ck in entries) {
@@ -286,11 +272,10 @@ function compute(input) {
     }
   }
 
+  // 只统计当月天数（≤31 次 O(1) 查询），不再遍历全部历史记录
   var monthCount = 0;
-  for (var ekey in entries) {
-    if (!Object.prototype.hasOwnProperty.call(entries, ekey)) continue;
-    var idx = toInt(ekey, -1);
-    if (idx >= firstIdx && idx < firstIdx + span && isMarked(entries[ekey])) monthCount++;
+  for (var mi = firstIdx; mi < firstIdx + span; mi++) {
+    if (isMarked(entryAt(entries, mi))) monthCount++;
   }
   var selectedEntry = entryAt(entries, selected);
   var note = selectedEntry ? selectedEntry.n : "";
