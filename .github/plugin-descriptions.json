@@ -34,5 +34,6 @@
   "mchose.g98v3-battery": "在状态页和岛上常驻位查看鼠标、键盘的电量和充电状态，电量低于 20% 时提醒。需另行启动本机读取服务，并在插件详情中授权数据源。安装说明 https://github.com/Renly1994/xiaotang-daozai-plugins/blob/f4f5cb210fd22c3c8a8ec5cbc6345b2f28cf7009/plugins/mchose.g98v3-battery/README.md",
   "keyywang1.token-monitor-usage": "需先配置兼容的 JSON 快照，Token Monitor 原版不会自动导出。常驻显示统计日和累计 Token 用量，展开可看各工具明细。",
   "yzq.codextask": "显示 Codex 任务进度、Token 用量趋势和额度重置日历。任务数据需要另行运行只读桥接；额度共享或点击启动桥接须在岛仔单独授权，集市包不含桥接与原生助手。安装及升级说明：https://github.com/Renly1994/xiaotang-daozai-plugins/blob/21c21a0ca7f0b8876606cc5b6cb1a761d996474f/plugins/yzq.codextask/README.md",
-  "kzds-qiu.shift-reminder": "在岛上提醒上下班打卡，支持延后、加班续时、临时排班及次日晚到。不替你打卡，也不联网读取考勤。"
+  "kzds-qiu.shift-reminder": "在岛上提醒上下班打卡，支持延后、加班续时、临时排班及次日晚到。不替你打卡，也不联网读取考勤。",
+  "lesemajesty.cloud-white": "给岛仔添一层白色云影，可调模糊、透光和鼠标阴影。建议搭配深色文字的浅色皮肤。需要 Direct3D 12 和屏幕底片授权，部分系统会显示捕获黄框。"
 }
