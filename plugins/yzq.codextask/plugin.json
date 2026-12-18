@@ -2,7 +2,7 @@
   "id": "yzq.codextask",
   "name": "Codex 任务监控",
   "author": "小叶不想敲代码",
-  "version": "1.11.5",
+  "version": "2.0.0",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
@@ -16,13 +16,27 @@
     "status.page",
     "status.canvas",
     "island.pinned",
-    "action"
+    "action",
+    "quota.read",
+    "apps.launch"
   ],
   "dataVersion": 1,
   "permissions": {
     "source.read": "loopback"
   },
+  "loopbackDefaultUrl": "http://127.0.0.1:17863/codex",
   "settings": [
+    {
+      "key": "quota-source",
+      "label": "额度来源",
+      "type": "choice",
+      "default": "auto",
+      "choices": [
+        { "value": "auto", "label": "岛仔优先" },
+        { "value": "native", "label": "仅岛仔" },
+        { "value": "bridge", "label": "仅桥接" }
+      ]
+    },
     {
       "key": "style-editor",
       "label": "打开样式面板（滑动条 / 预览 / 恢复默认）",
@@ -31,9 +45,24 @@
     },
     {
       "key": "legacy-codex-notice",
-      "label": "旧测试版通知兼容（ChatGPT 图标及会话跳转；官方原版请关闭）",
+      "label": "旧版通知兼容（仅保留旧设置，已停用）",
       "type": "switch",
       "default": "false"
+    },
+    {
+      "key": "quota-alerts",
+      "label": "额度预警百分比（逗号分隔，0 关闭）",
+      "type": "text",
+      "default": "20,10,5"
+    },
+    {
+      "key": "context-alert",
+      "label": "上下文剩余百分比预警（0 关闭）",
+      "type": "number",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "default": "10"
     },
     {
       "key": "quota-style",
@@ -284,7 +313,7 @@
     },
     {
       "key": "notify-complete",
-      "label": "任务完成时提醒",
+      "label": "任务完成时在岛上显示 ChatGPT 图标和提示",
       "type": "switch",
       "default": "true"
     },
@@ -311,7 +340,7 @@
     },
     {
       "key": "max-tasks",
-      "label": "最多显示会话数",
+      "label": "每页会话数",
       "type": "number",
       "min": 1,
       "max": 5,
@@ -319,7 +348,7 @@
       "default": "3"
     }
   ],
-  "refreshSeconds": 60,
+  "refreshSeconds": 5,
   "navigationIcon": {
     "path": "M4 5H20V17H4Z M8 21H16 M12 17V21 M7 11L10 8L13 13L17 9",
     "background": "#587CA8"
